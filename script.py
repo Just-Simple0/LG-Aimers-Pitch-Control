@@ -127,17 +127,19 @@ def save_submission(path, sub):
 def main():
     # ---- 경로 변수 (필요에 따라 수정) ----
     TEST_DIR = "./data"            # test.csv, sample_submission.csv 위치
-    MODEL_DIR = "./model"          # lgb.pkl 위치
+    MODEL_DIR = "./model"          # ensemble.pkl 위치
     OUT_DIR = "./output"
     TEST_PATH = os.path.join(TEST_DIR, "test.csv")
     SAMPLE_SUB_PATH = os.path.join(TEST_DIR, "sample_submission.csv")
-    MODEL_PATH = os.path.join(MODEL_DIR, "lgb.pkl")
+    MODEL_PATH = os.path.join(MODEL_DIR, "ensemble.pkl")
     OUT_PATH = os.path.join(OUT_DIR, "submission.csv")
 
-    # ---- 모델 아티팩트 로드 (LightGBM 모델 + isotonic 보정기 + 피처 목록 + global_mean) ----
+    # ---- 모델 아티팩트 로드 (LightGBM + CatBoost 블렌드 + isotonic 보정기 + 피처 목록 + global_mean) ----
     print("Load model...")
     artifact = joblib.load(MODEL_PATH)
-    model = artifact["lgbm_model"]
+    lgbm_model = artifact["lgbm_model"]
+    cb_model = artifact["catboost_model"]
+    blend_w_lgb = artifact["blend_w_lgb"]
     calibrator = artifact["calibrator"]
     cat_cols = artifact["cat_cols"]
     all_features = artifact["all_features"]
@@ -157,12 +159,17 @@ def main():
     X = X[all_features]
     for c in cat_cols:
         X[c] = X[c].astype("category")
+    X_cb = X.copy()
+    for c in cat_cols:
+        X_cb[c] = X_cb[c].astype(str)
     print(f" features={X.shape[1]}")
 
-    # ---- 예측 (제구 성공 확률) + isotonic 보정 ----
+    # ---- 예측 (LightGBM/CatBoost 블렌드) + isotonic 보정 ----
     print("Inference model...")
     if len(X):
-        raw_preds = model.predict_proba(X)[:, 1]
+        p_lgb = lgbm_model.predict_proba(X)[:, 1]
+        p_cb = cb_model.predict_proba(X_cb)[:, 1]
+        raw_preds = blend_w_lgb * p_lgb + (1 - blend_w_lgb) * p_cb
         preds = calibrator.predict(raw_preds)
     else:
         preds = []
