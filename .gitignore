@@ -1,0 +1,17 @@
+.DS_Store
+
+# Competition data (large files, exceed GitHub's 100MB limit)
+data/*.csv
+
+# Baseline submission artifact (regenerated from model/)
+baseline_submit.zip
+
+# Model artifacts / outputs
+model/
+output/
+*.pkl
+
+# Python
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
