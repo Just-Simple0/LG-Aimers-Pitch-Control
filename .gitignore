@@ -22,3 +22,9 @@ catboost_info/
 
 # OMC session state
 .omc/
+
+# insane-review scratch output (repomix packs, GPT responses)
+.insane-review/
+
+# Experiment log (autoresearch-style, untracked by convention — see results.tsv)
+results.tsv

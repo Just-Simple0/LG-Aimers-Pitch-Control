@@ -104,24 +104,32 @@ The RandomForest baseline above has been replaced. `notebooks/train.ipynb` and
 is the inference notebook's cells with paths adjusted for the zip's flat layout (see
 each notebook's intro cell for the exact `../` vs `./` convention).
 
-1. **`notebooks/train.ipynb`** — reads `test.csv` header to fix `FEATURES`, builds a
-   static count-state lookup table (`TK_LOOKUP`) by aggregating `trackman_history.csv`
-   (2019–2024) on `(balls_before, strikes_before, outs_before)` — the only keys shared
-   with train/test that don't require player/team identity, since `trackman_history`'s
+1. **`notebooks/train.ipynb`** — reads `test.csv` header to fix `FEATURES`, builds
+   static count-state lookup tables by aggregating `trackman_history.csv` on
+   `(balls_before, strikes_before, outs_before)` — the only keys shared with train/test
+   that don't require player/team identity, since `trackman_history`'s
    `pitcher_trackman_id`/`batter_trackman_id` and `pitcher_team`/`batter_team` codes
    have zero reliable overlap with `train.csv`/`test.csv`'s `pitcher_id`/`batter_id`/
-   `pitcher_team_id` (verified directly) — then builds 35 row-independent engineered
-   features (`build_features()` — count-state/leverage interactions, cold-start-smoothed
-   `asof_*` rates, matchup diffs, pitch-mix and cyclical encodings, plus 12 features
-   merged from `TK_LOOKUP` and this pitcher's deviation from the league's count-state
-   pitch mix), trains **LightGBM** and **CatBoost** separately (validated by holding out
-   season 2024, early-stopped), blends their predictions 50/50, fits a **5-fold
-   out-of-fold isotonic calibrator** on the blend, then refits both models on all seasons
-   (fixed round counts from validation) and saves everything — both models, blend
-   weight, calibrator, feature list, `global_mean`, `tk_lookup` — as one dict to
-   `../model/ensemble.pkl` via `joblib.dump`. `trackman_history.csv` is only read at
-   training time; `tk_lookup` is baked into the artifact so inference never needs the
-   file.
+   `pitcher_team_id` (verified directly). **Two lookups are built, season-split**:
+   `TK_LOOKUP_VAL` (seasons ≤ 2023, used only for the season-2024 holdout validation
+   below) and `TK_LOOKUP_FULL` (seasons ≤ 2024, used only for the final full-data
+   retrain/artifact). This split matters — an earlier version built one lookup from all
+   of 2019–2024 and used it for both validation and the final model, which let 2024's
+   own Trackman data leak into the "2024 holdout" validation score (caught via PR #3
+   code review); the 2025 submission path itself was never affected, only the internal
+   validation number was optimistic. Then builds 35 row-independent engineered features
+   (`build_features()` — count-state/leverage interactions, cold-start-smoothed `asof_*`
+   rates, matchup diffs, pitch-mix and cyclical encodings, plus 12 features merged from
+   the passed-in `tk_lookup` and this pitcher's deviation from the league's count-state
+   pitch mix; the merge uses `validate="many_to_one"` to guard against duplicate lookup
+   keys), trains **LightGBM** and **CatBoost** separately (validated by holding out
+   season 2024 with `TK_LOOKUP_VAL`, early-stopped), blends their predictions 50/50, fits
+   a **5-fold out-of-fold isotonic calibrator** on the blend, then refits both models on
+   all seasons with `TK_LOOKUP_FULL` (fixed round counts from validation) and saves
+   everything — both models, blend weight, calibrator, feature list, `global_mean`,
+   `tk_lookup` (= `TK_LOOKUP_FULL`) — as one dict to `../model/ensemble.pkl` via
+   `joblib.dump`. `trackman_history.csv` is only read at training time; `tk_lookup` is
+   baked into the artifact so inference never needs the file.
 2. **`notebooks/inference.ipynb`** — loads `../model/ensemble.pkl`, reads
    `../data/test.csv` + `../data/sample_submission.csv`, rebuilds the same engineered
    features via `build_features()` (using the artifact's `tk_lookup`), blends both

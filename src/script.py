@@ -89,18 +89,19 @@ def build_features(df, global_mean, tk_lookup):
     df["dow_sin"] = np.sin(2 * np.pi * df["game_dayofweek"] / 7)
     df["dow_cos"] = np.cos(2 * np.pi * df["game_dayofweek"] / 7)
 
+    tk_keys = ["balls_before", "strikes_before", "outs_before"]
     tk_cols = [c for c in tk_lookup.columns if c.startswith("tk_")]
     orig_index = df.index
     df = df.merge(
-        tk_lookup[["balls_before", "strikes_before", "outs_before"] + tk_cols],
-        on=["balls_before", "strikes_before", "outs_before"], how="left",
+        tk_lookup[tk_keys + tk_cols], on=tk_keys, how="left",
+        validate="many_to_one", sort=False,
     )
     df.index = orig_index
     df["tk_fastball_dev"] = fb - df["tk_fastball_rate"]
     df["tk_breaking_dev"] = br - df["tk_breaking_rate"]
     df["tk_offspeed_dev"] = os_ - df["tk_offspeed_rate"]
 
-    return df.drop(columns=[ID_COL])
+    return df.drop(columns=[ID_COL], errors="ignore")
 
 
 # =======================
