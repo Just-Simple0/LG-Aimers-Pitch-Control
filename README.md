@@ -3,7 +3,7 @@
 Dacon 대회 저장소. 각 행은 KBO 투구 1건이며, 투구 직전까지 알 수 있는 정보만으로
 해당 투구가 "제구 성공"일 확률을 예측한다.
 
-- 데이터/규칙 상세: [data_description.md](data_description.md)
+- 데이터/규칙 상세: [docs/data_description.md](docs/data_description.md)
 - 대회/프로젝트 컨텍스트, 안티리키지 규칙, 제출 포맷 제약: [CLAUDE.md](CLAUDE.md)
 
 ## 평가지표
@@ -27,9 +27,9 @@ Brier score를 직접 최소화하는 지표이므로 순위(ranking)뿐 아니�
    학습 노트북과 `script.py`에 동일하게 존재)
 3. **LightGBM + CatBoost** 를 각각 학습 후 50:50 블렌드
 4. 블렌드 예측에 **5-fold out-of-fold isotonic 회귀**로 확률 보정
-5. `./model/ensemble.pkl` (LightGBM 모델 + CatBoost 모델 + 블렌드 비율 + 보정기 +
-   피처 목록 + global_mean)로 저장 → `script.py` + `requirements.txt` 와 함께
-   제출용 zip으로 패키징
+5. `model/ensemble.pkl` (LightGBM 모델 + CatBoost 모델 + 블렌드 비율 + 보정기 +
+   피처 목록 + global_mean)로 저장 → `src/script.py` + `src/requirements.txt` 와
+   함께 제출용 zip으로 패키징 (`submissions/`)
 
 `trackman_history.csv`는 `pitcher_trackman_id`/`batter_trackman_id`가
 `train.csv`/`test.csv`의 `pitcher_id`/`batter_id`와 겹치는 값이 0건이라 행 단위로
@@ -56,33 +56,41 @@ v2에서 얻은 핵심 발견: 단일 2024 홀드아웃 대신 2022/2023/2024 �
 ## 저장소 구조
 
 ```
-data/                              대회 원본 데이터 (data_description.md 참고)
-[Baseline_Train]_...ipynb          학습 노트북 — model/ensemble.pkl 생성
-[Baseline_Inference]_...ipynb      추론 노트북 — script.py의 원본
-script.py                          제출 zip에 들어가는 추론 엔트리포인트
-requirements.txt                   제출 zip에 들어가는 의존성 목록
-submission_v*.zip                  버전별 제출 zip (model/ + script.py + requirements.txt)
-baseline_submit.zip                Dacon 제공 베이스라인 참고용 예시
+data/                              대회 원본 데이터
+docs/
+  data_description.md              데이터 컬럼별 설명, 안티리키지 규칙 원문
+notebooks/
+  train.ipynb                      학습 노트북 — model/ensemble.pkl 생성 (경로 기준: notebooks/, "../data" 등)
+  inference.ipynb                  추론 노트북 — src/script.py의 원본 (경로 기준: notebooks/, "../data" 등)
+src/
+  script.py                        제출 zip에 들어가는 추론 엔트리포인트 (경로 기준: zip 루트, "./data" 등)
+  requirements.txt                 제출 zip에 들어가는 의존성 목록
+submissions/
+  baseline_submit.zip              Dacon 제공 베이스라인 참고용 예시
+  submission_v*.zip                버전별 제출 zip (model/ + script.py + requirements.txt)
+model/, output/                    재생성 가능한 아티팩트 (.gitignore 처리됨)
 ```
 
-`model/`, `output/` 은 재생성 가능한 아티팩트라 `.gitignore` 처리했다 — 제출 zip을
-만들려면 학습 노트북을 먼저 실행해야 한다.
+`notebooks/*.ipynb`와 `src/script.py`는 같은 `build_features()` 로직을 담고 있지만
+**경로 접두사가 다르다** — 노트북은 `notebooks/` 안에서 실행되므로 저장소 루트를
+`../data`, `../model` 처럼 가리키고, `script.py`는 제출 zip 안에서 `model/`과 나란히
+있으므로 `./data`, `./model` 을 쓴다. 노트북에서 피처 엔지니어링을 바꾸면 반드시
+`src/script.py`에도 (경로 접두사를 맞춰서) 동일하게 반영해야 한다.
 
 ## 재현 방법
 
 ```bash
 python -m venv .venv && source .venv/bin/activate
-pip install -r requirements.txt jupyter nbclient ipykernel
+pip install -r src/requirements.txt jupyter nbclient ipykernel
 python -m ipykernel install --user --name python3
 
-jupyter nbconvert --to notebook --execute --inplace \
-  "[Baseline_Train]_RandomForest를 활용한 모델 학습 및 피쳐엔지니어링 (학습).ipynb"
-# -> ./model/ensemble.pkl 생성
+jupyter nbconvert --to notebook --execute --inplace notebooks/train.ipynb
+# -> model/ensemble.pkl 생성 (notebooks/ 안에서 실행되어 "../model" 에 저장됨)
 
 mkdir -p submit_build/model
 cp model/ensemble.pkl submit_build/model/
-cp script.py requirements.txt submit_build/
-cd submit_build && zip -r ../submission_vN_설명.zip model script.py requirements.txt
+cp src/script.py src/requirements.txt submit_build/
+cd submit_build && zip -r ../submissions/submission_vN_설명.zip model script.py requirements.txt
 ```
 
 ## 실험 워크플로
