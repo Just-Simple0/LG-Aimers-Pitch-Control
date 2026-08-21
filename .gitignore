@@ -15,3 +15,10 @@ output/
 __pycache__/
 *.pyc
 .ipynb_checkpoints/
+
+# Local virtualenvs / experiment logs
+.venv*/
+catboost_info/
+
+# OMC session state
+.omc/

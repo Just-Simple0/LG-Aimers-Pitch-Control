@@ -1,0 +1,179 @@
+# script.py
+import os
+
+import joblib
+import numpy as np
+import pandas as pd
+
+ID_COL = "row_id"
+TARGET_COL = "control_success"
+CAT_COLS = ["top_bottom", "game_type", "base_state"]
+
+
+# =======================
+# 데이터 로드 유틸
+# =======================
+
+def load_test(path):
+    """평가 데이터(csv) 로드. 한 행이 투구 하나."""
+    df = pd.read_csv(path, encoding="utf-8-sig")
+    if ID_COL not in df.columns:
+        raise ValueError(f"test 데이터에 {ID_COL} 컬럼이 없음: {list(df.columns)[:5]}")
+    return df
+
+
+def load_sample_submission(path):
+    """sample_submission.csv 로드 — 제출 파일의 row_id 순서/컬럼 기준."""
+    df = pd.read_csv(path, encoding="utf-8-sig")
+    if list(df.columns[:2]) != [ID_COL, TARGET_COL]:
+        raise ValueError(
+            f"sample_submission 컬럼이 ({ID_COL}, {TARGET_COL})이 아님: "
+            f"{list(df.columns)}")
+    return df
+
+
+# =======================
+# 학습 때 사용한 피처 엔지니어링 (그대로) — 반드시 학습 노트북의 build_features()와 동일해야 함
+# =======================
+
+def build_features(df, global_mean):
+    """모델 입력 피처 생성. row_id를 제외한 원본 컬럼 + 파생 피처를 만든다.
+
+    모든 파생 피처는 현재 행 내부의 값만 사용하므로(다른 행 집계 없음), 평가 데이터의
+    각 행을 독립적으로 예측한다는 대회 규칙을 지킨다. global_mean은 학습 시점에
+    train.csv 전체로 계산해 모델 아티팩트에 저장해 둔 상수이며, 평가 데이터로부터
+    다시 계산하지 않는다.
+    """
+    df = df.copy()
+
+    df["is_two_strike"] = (df["strikes_before"] >= 2).astype(int)
+    df["is_three_ball"] = (df["balls_before"] >= 3).astype(int)
+    df["is_full_count"] = ((df["balls_before"] >= 3) & (df["strikes_before"] >= 2)).astype(int)
+    df["count_diff"] = df["strikes_before"] - df["balls_before"]
+    df["count_total"] = df["strikes_before"] + df["balls_before"]
+
+    df["win_exp_diff"] = df["home_win_expectancy"] - df["away_win_expectancy"]
+    df["abs_score_diff_pitcher"] = df["score_diff_pitcher_team"].abs()
+    df["late_and_close"] = ((df["inning"] >= 8) & (df["abs_score_diff_pitcher"] <= 1)).astype(int)
+
+    df["same_hand"] = (df["pitcher_hand"] == df["batter_hand"]).astype(int)
+
+    df["pitcher_cold_start"] = df["asof_pitcher_n"].fillna(0).eq(0).astype(int)
+    df["batter_cold_start"] = df["asof_batter_n"].fillna(0).eq(0).astype(int)
+    df["pitchmix_cold_start"] = df["asof_pitcher_pitchmix_n"].fillna(0).eq(0).astype(int)
+
+    def shrink(rate_col, n_col, k=30):
+        n = df[n_col].fillna(0)
+        r = df[rate_col].fillna(global_mean)
+        return (n * r + k * global_mean) / (n + k)
+
+    df["pitcher_success_rate_smooth"] = shrink("asof_pitcher_success_rate", "asof_pitcher_n")
+    df["batter_success_rate_smooth"] = shrink("asof_batter_success_rate", "asof_batter_n")
+    df["matchup_success_diff"] = df["pitcher_success_rate_smooth"] - df["batter_success_rate_smooth"]
+    df["matchup_middle_diff"] = (
+        df["asof_pitcher_middle_rate"].fillna(global_mean)
+        - df["asof_batter_middle_rate"].fillna(global_mean)
+    )
+
+    df["pitcher_recent_trend"] = df["asof_pitcher_prev1_game_success_rate"] - df["asof_pitcher_prev5_game_success_rate"]
+    df["pitcher_recent_trend3"] = df["asof_pitcher_prev3_game_success_rate"] - df["asof_pitcher_prev5_game_success_rate"]
+
+    fb = df["asof_pitcher_fastball_rate"].fillna(0)
+    br = df["asof_pitcher_breaking_rate"].fillna(0)
+    os_ = df["asof_pitcher_offspeed_rate"].fillna(0)
+    df["pitchmix_max_share"] = np.maximum.reduce([fb, br, os_])
+
+    df["month_sin"] = np.sin(2 * np.pi * df["game_month"] / 12)
+    df["month_cos"] = np.cos(2 * np.pi * df["game_month"] / 12)
+    df["dow_sin"] = np.sin(2 * np.pi * df["game_dayofweek"] / 7)
+    df["dow_cos"] = np.cos(2 * np.pi * df["game_dayofweek"] / 7)
+
+    return df.drop(columns=[ID_COL])
+
+
+# =======================
+# 제출 파일 생성 유틸
+# =======================
+
+def merge_predictions(sub, ids, preds):
+    """sample_submission의 row_id 순서에 맞춰 예측 확률 병합.
+
+    예측에 없는 row_id는 sample_submission의 기존 값(placeholder)을 유지한다.
+    """
+    pred_map = dict(zip(ids, preds))
+    values, n_missing = [], 0
+    for rid, cur in zip(sub[ID_COL], sub[TARGET_COL]):
+        p = pred_map.get(rid)
+        if p is None:
+            n_missing += 1
+            values.append(cur)
+        else:
+            values.append(p)
+    if n_missing:
+        print(f" 경고: 예측이 없어 placeholder를 유지한 row_id {n_missing}건")
+    sub[TARGET_COL] = values
+    return sub
+
+
+def save_submission(path, sub):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    sub.to_csv(path, index=False, encoding="utf-8")
+
+
+# =======================
+# main
+# =======================
+
+def main():
+    # ---- 경로 변수 (필요에 따라 수정) ----
+    TEST_DIR = "./data"            # test.csv, sample_submission.csv 위치
+    MODEL_DIR = "./model"          # lgb.pkl 위치
+    OUT_DIR = "./output"
+    TEST_PATH = os.path.join(TEST_DIR, "test.csv")
+    SAMPLE_SUB_PATH = os.path.join(TEST_DIR, "sample_submission.csv")
+    MODEL_PATH = os.path.join(MODEL_DIR, "lgb.pkl")
+    OUT_PATH = os.path.join(OUT_DIR, "submission.csv")
+
+    # ---- 모델 아티팩트 로드 (LightGBM 모델 + isotonic 보정기 + 피처 목록 + global_mean) ----
+    print("Load model...")
+    artifact = joblib.load(MODEL_PATH)
+    model = artifact["lgbm_model"]
+    calibrator = artifact["calibrator"]
+    cat_cols = artifact["cat_cols"]
+    all_features = artifact["all_features"]
+    global_mean = artifact["global_mean"]
+    print(f" OK. n_features={len(all_features)}")
+
+    # ---- 테스트 데이터 로드 ----
+    print("Load test data...")
+    test = load_test(TEST_PATH)
+    sub = load_sample_submission(SAMPLE_SUB_PATH)
+    print(f" test={len(test)}  submission={len(sub)}")
+
+    # ---- 전처리 & 피처 엔지니어링 (학습과 동일) ----
+    print("Build features...")
+    ids = test[ID_COL].tolist()
+    X = build_features(test, global_mean)
+    X = X[all_features]
+    for c in cat_cols:
+        X[c] = X[c].astype("category")
+    print(f" features={X.shape[1]}")
+
+    # ---- 예측 (제구 성공 확률) + isotonic 보정 ----
+    print("Inference model...")
+    if len(X):
+        raw_preds = model.predict_proba(X)[:, 1]
+        preds = calibrator.predict(raw_preds)
+    else:
+        preds = []
+    print(f" preds={len(preds)}")
+
+    # ---- sample_submission 기반 결과 생성 ----
+    print("Build submission...")
+    sub = merge_predictions(sub, ids, preds)
+    save_submission(OUT_PATH, sub)
+    print(f"Saved: {OUT_PATH} (rows={len(sub)})")
+
+
+if __name__ == "__main__":
+    main()
