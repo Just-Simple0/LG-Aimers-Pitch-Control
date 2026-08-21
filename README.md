@@ -40,11 +40,13 @@ Brier score를 직접 최소화하는 지표이므로 순위(ranking)뿐 아니�
 각 실험 단계는 `experiment/vN-설명` 브랜치에서 진행하고, PR로 `main`에 merge한다.
 로컬 검증은 2024 시즌을 홀드아웃(2019~2023 학습)으로 사용한 Brier Skill Score.
 
-| 버전 | 브랜치 | 방법 | 로컬 검증 | Dacon 점수 |
-|---|---|---|---|---|
-| baseline | `main` (초기 커밋) | RandomForest, 중앙값 대치 | ~454 | — |
-| v1 | [`experiment/v1-lightgbm-isotonic`](../../pull/1) | LightGBM + 피처 엔지니어링 + isotonic 보정 | 692.66 → 722.50 | **848.64484** |
-| v2 | [`experiment/v2-lgbm-catboost-blend`](../../pull/2) | LightGBM+CatBoost 50:50 블렌드 + isotonic 보정 | 692.66 / 713.18 / 721.52 → **748.36** | (제출 대기) |
+| 버전 | 제출 파일 | 브랜치 | 방법 | 로컬 검증 | Dacon 점수 |
+|---|---|---|---|---|---|
+| baseline | — | `main` (초기 커밋) | RandomForest, 중앙값 대치 | ~454 | — |
+| v1 | [`v1_lgb_isotonic.zip`](submissions/v1_lgb_isotonic.zip) | [`experiment/v1-lightgbm-isotonic`](../../pull/1) | LightGBM + 피처 엔지니어링 + isotonic 보정 | 692.66 → 722.50 | **848.64484** |
+| v2 | [`v2_lgb_cat_blend.zip`](submissions/v2_lgb_cat_blend.zip) | [`experiment/v2-lgbm-catboost-blend`](../../pull/2) | LightGBM+CatBoost 50:50 블렌드 + isotonic 보정 | 692.66 / 713.18 / 721.52 → **748.36** | (제출 대기) |
+
+> Dacon 제출 파일명은 30자 제한(`.zip` 포함)이 있어 `vN_<짧은태그>.zip` 형식을 쓴다.
 
 v2에서 얻은 핵심 발견: 단일 2024 홀드아웃 대신 2022/2023/2024 롤링 검증을 돌려보니,
 **하이퍼파라미터 튜닝보다 학습 데이터의 최신성(검증 대상 시즌에 가까운 시즌까지 포함)이
@@ -67,7 +69,8 @@ src/
   requirements.txt                 제출 zip에 들어가는 의존성 목록
 submissions/
   baseline_submit.zip              Dacon 제공 베이스라인 참고용 예시
-  submission_v*.zip                버전별 제출 zip (model/ + script.py + requirements.txt)
+  vN_<짧은태그>.zip                 버전별 제출 zip (model/ + script.py + requirements.txt),
+                                    파일명 30자 제한 때문에 짧게 (예: v2_lgb_cat_blend.zip)
 model/, output/                    재생성 가능한 아티팩트 (.gitignore 처리됨)
 ```
 
@@ -90,7 +93,7 @@ jupyter nbconvert --to notebook --execute --inplace notebooks/train.ipynb
 mkdir -p submit_build/model
 cp model/ensemble.pkl submit_build/model/
 cp src/script.py src/requirements.txt submit_build/
-cd submit_build && zip -r ../submissions/submission_vN_설명.zip model script.py requirements.txt
+cd submit_build && zip -r ../submissions/vN_짧은태그.zip model script.py requirements.txt
 ```
 
 ## 실험 워크플로
