@@ -104,21 +104,30 @@ The RandomForest baseline above has been replaced. `notebooks/train.ipynb` and
 is the inference notebook's cells with paths adjusted for the zip's flat layout (see
 each notebook's intro cell for the exact `../` vs `./` convention).
 
-1. **`notebooks/train.ipynb`** — reads `test.csv` header to fix `FEATURES`, builds 23
-   row-independent engineered features (`build_features()` — count-state/leverage
-   interactions, cold-start-smoothed `asof_*` rates, matchup diffs, pitch-mix and
-   cyclical encodings), trains **LightGBM** and **CatBoost** separately (validated by
-   holding out season 2024, early-stopped), blends their predictions 50/50, fits a
-   **5-fold out-of-fold isotonic calibrator** on the blend, then refits both models on
-   all seasons (fixed round counts from validation) and saves everything —
-   both models, blend weight, calibrator, feature list, `global_mean` — as one dict to
-   `../model/ensemble.pkl` via `joblib.dump`.
+1. **`notebooks/train.ipynb`** — reads `test.csv` header to fix `FEATURES`, builds a
+   static count-state lookup table (`TK_LOOKUP`) by aggregating `trackman_history.csv`
+   (2019–2024) on `(balls_before, strikes_before, outs_before)` — the only keys shared
+   with train/test that don't require player/team identity, since `trackman_history`'s
+   `pitcher_trackman_id`/`batter_trackman_id` and `pitcher_team`/`batter_team` codes
+   have zero reliable overlap with `train.csv`/`test.csv`'s `pitcher_id`/`batter_id`/
+   `pitcher_team_id` (verified directly) — then builds 35 row-independent engineered
+   features (`build_features()` — count-state/leverage interactions, cold-start-smoothed
+   `asof_*` rates, matchup diffs, pitch-mix and cyclical encodings, plus 12 features
+   merged from `TK_LOOKUP` and this pitcher's deviation from the league's count-state
+   pitch mix), trains **LightGBM** and **CatBoost** separately (validated by holding out
+   season 2024, early-stopped), blends their predictions 50/50, fits a **5-fold
+   out-of-fold isotonic calibrator** on the blend, then refits both models on all seasons
+   (fixed round counts from validation) and saves everything — both models, blend
+   weight, calibrator, feature list, `global_mean`, `tk_lookup` — as one dict to
+   `../model/ensemble.pkl` via `joblib.dump`. `trackman_history.csv` is only read at
+   training time; `tk_lookup` is baked into the artifact so inference never needs the
+   file.
 2. **`notebooks/inference.ipynb`** — loads `../model/ensemble.pkl`, reads
    `../data/test.csv` + `../data/sample_submission.csv`, rebuilds the same engineered
-   features via `build_features()`, blends both models' `predict_proba` output, applies
-   the isotonic calibrator, merges predictions back onto `sample_submission`'s `row_id`
-   order (unmatched rows keep the placeholder value), and writes
-   `../output/submission.csv`.
+   features via `build_features()` (using the artifact's `tk_lookup`), blends both
+   models' `predict_proba` output, applies the isotonic calibrator, merges predictions
+   back onto `sample_submission`'s `row_id` order (unmatched rows keep the placeholder
+   value), and writes `../output/submission.csv`.
 
 Because feature engineering is plain Python (`build_features()`), not bundled inside a
 sklearn `Pipeline`, any change to it in the training notebook must be mirrored

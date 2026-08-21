@@ -22,18 +22,27 @@ Brier score를 직접 최소화하는 지표이므로 순위(ranking)뿐 아니�
 ## 현재 파이프라인 (main)
 
 1. `test.csv` 헤더로 사용 가능한 피처 47개를 고정 (`train.csv`에만 있는 컬럼은 사용 불가)
-2. 같은 행 내부 값만으로 23개 파생 피처 생성 — 카운트/레버리지 상호작용, cold-start
-   스무딩된 asof 성공률, 매치업 차이, 구종 성향, 주기성 인코딩 등 (`build_features()`,
+2. 같은 행 내부 값 또는 정적 lookup 테이블로 35개 파생 피처 생성 — 카운트/레버리지
+   상호작용, cold-start 스무딩된 asof 성공률, 매치업 차이, 구종 성향, 주기성 인코딩,
+   `trackman_history.csv` 카운트 상황별 리그 lookup(아래 참고) 등 (`build_features()`,
    학습 노트북과 `script.py`에 동일하게 존재)
 3. **LightGBM + CatBoost** 를 각각 학습 후 50:50 블렌드
 4. 블렌드 예측에 **5-fold out-of-fold isotonic 회귀**로 확률 보정
 5. `model/ensemble.pkl` (LightGBM 모델 + CatBoost 모델 + 블렌드 비율 + 보정기 +
-   피처 목록 + global_mean)로 저장 → `src/script.py` + `src/requirements.txt` 와
-   함께 제출용 zip으로 패키징 (`submissions/`)
+   피처 목록 + global_mean + trackman lookup 테이블)로 저장 → `src/script.py` +
+   `src/requirements.txt` 와 함께 제출용 zip으로 패키징 (`submissions/`)
 
-`trackman_history.csv`는 `pitcher_trackman_id`/`batter_trackman_id`가
-`train.csv`/`test.csv`의 `pitcher_id`/`batter_id`와 겹치는 값이 0건이라 행 단위로
-결합할 수 없어(직접 확인) 사용하지 않았다.
+`trackman_history.csv`의 `pitcher_trackman_id`/`batter_trackman_id`는
+`train.csv`/`test.csv`의 `pitcher_id`/`batter_id`와 겹치는 값이 0건이고(직접 확인),
+팀 코드(`pitcher_team`, 26종)도 `pitcher_team_id`(13종)와 신뢰성 있게 대응시킬 수 없어
+**선수/팀 단위로는 결합할 수 없다.** 대신 두 데이터셋에 공통으로 존재하는, 투구 직전에
+이미 알 수 있는 카운트 상황 키(`balls_before`, `strikes_before`, `outs_before`)로
+2019~2024년 `trackman_history.csv` 전체를 집계해 "이 카운트에서 리그가 보통 어떤
+구종을 어떤 구위로 던지는가"를 나타내는 정적 lookup 테이블을 만들고, 이 투수의 평소
+구종 비율과의 차이를 피처로 추가했다(v3). 로컬 검증(2024 홀드아웃, isotonic 보정 후)
+에서 748.36 → 770.19로 개선을 확인했다. lookup 테이블은 학습 시점에만
+`trackman_history.csv`를 읽어 만들고 그 결과를 `model/ensemble.pkl`에 함께 저장하므로,
+추론(`script.py`) 시점에는 `trackman_history.csv` 파일이 필요 없다.
 
 ## 실험 이력
 
@@ -45,6 +54,7 @@ Brier score를 직접 최소화하는 지표이므로 순위(ranking)뿐 아니�
 | baseline | — | `main` (초기 커밋) | RandomForest, 중앙값 대치 | ~454 | — |
 | v1 | [`v1_lgb_isotonic.zip`](submissions/v1_lgb_isotonic.zip) | [`experiment/v1-lightgbm-isotonic`](../../pull/1) | LightGBM + 피처 엔지니어링 + isotonic 보정 | 692.66 → 722.50 | **848.64484** |
 | v2 | [`v2_lgb_cat_blend.zip`](submissions/v2_lgb_cat_blend.zip) | [`experiment/v2-lgbm-catboost-blend`](../../pull/2) | LightGBM+CatBoost 50:50 블렌드 + isotonic 보정 | 692.66 / 713.18 / 721.52 → **748.36** | **881.22099** (697/1127위) |
+| v3 | [`v3_lgb_cat_trackman.zip`](submissions/v3_lgb_cat_trackman.zip) | [`experiment/v3-trackman-history`](../../pull/3) | v2 + `trackman_history.csv` 카운트 상황별 리그 lookup 피처(구종/구속/무브먼트, 12개) | 718.33 / 734.81 / 745.07 → **770.19** | 제출 대기 |
 
 > Dacon 제출 파일명은 30자 제한(`.zip` 포함)이 있어 `vN_<짧은태그>.zip` 형식을 쓴다.
 
@@ -54,6 +64,15 @@ v2에서 얻은 핵심 발견: 단일 2024 홀드아웃 대신 2022/2023/2024 �
 베이스라인(상수 예측)보다도 낮은 점수를 기록했는데, 이는 시즌 간 제구 성공률의
 레벨 시프트(2022: 0.529 → 2023: 0.500) 때문이었다. 그래서 최종 제출 모델은 항상
 가용한 전체 시즌(2019~2024)으로 재학습한다.
+
+v3에서 얻은 핵심 발견: `trackman_history.csv`는 선수/팀 ID가 `train.csv`/`test.csv`와
+전혀 겹치지 않아 처음엔 "쓸 수 없는 데이터"로 판단했지만(v1/v2), 카운트 상황
+(`balls_before`/`strikes_before`/`outs_before`)처럼 **두 데이터셋에 공통으로 존재하는
+비식별 키**로 리그 전체 집계 lookup 테이블을 만들면 안티리키지 규칙을 지키면서도
+유효한 신호를 끌어낼 수 있었다. 특히 이 투수의 평소 구종 비율과 리그의 카운트별 평균
+구종 비율의 차이(`tk_fastball_dev` 등)가 LightGBM 피처 중요도 상위권에 들었다 — "이
+카운트에서 리그가 보통 어떻게 던지는가 대비 이 투수가 얼마나 벗어나는가"가 제구
+성공률과 관련이 있다는 뜻으로 해석된다.
 
 ## 저장소 구조
 
