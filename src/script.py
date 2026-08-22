@@ -37,14 +37,7 @@ def load_sample_submission(path):
 # =======================
 
 def build_features(df, global_mean, tk_lookup):
-    """모델 입력 피처 생성. row_id를 제외한 원본 컬럼 + 파생 피처를 만든다.
-
-    모든 파생 피처는 현재 행 내부의 값 또는 (balls_before, strikes_before,
-    outs_before) 키로 병합하는 정적 lookup 테이블만 사용하므로(다른 행 집계 없음),
-    평가 데이터의 각 행을 독립적으로 예측한다는 대회 규칙을 지킨다. global_mean과
-    tk_lookup은 학습 시점에 train.csv/trackman_history.csv(2019~2024)로 계산해
-    모델 아티팩트에 저장해 둔 상수/테이블이며, 평가 데이터로부터 다시 계산하지 않는다.
-    """
+    """모델 입력 피처 생성. row_id를 제외한 원본 컬럼 + 파생 피처를 만든다."""
     df = df.copy()
 
     df["is_two_strike"] = (df["strikes_before"] >= 2).astype(int)
@@ -91,9 +84,12 @@ def build_features(df, global_mean, tk_lookup):
 
     tk_keys = ["balls_before", "strikes_before", "outs_before"]
     tk_cols = [c for c in tk_lookup.columns if c.startswith("tk_")]
+    tk_lookup = tk_lookup[tk_keys + tk_cols].copy()
+    for k in tk_keys:
+        tk_lookup[k] = tk_lookup[k].astype(df[k].dtype)
     orig_index = df.index
     df = df.merge(
-        tk_lookup[tk_keys + tk_cols], on=tk_keys, how="left",
+        tk_lookup, on=tk_keys, how="left",
         validate="many_to_one", sort=False,
     )
     df.index = orig_index
