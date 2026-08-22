@@ -124,12 +124,21 @@ each notebook's intro cell for the exact `../` vs `./` convention).
    pitch mix; the merge uses `validate="many_to_one"` to guard against duplicate lookup
    keys), trains **LightGBM** and **CatBoost** separately (validated by holding out
    season 2024 with `TK_LOOKUP_VAL`, early-stopped), blends their predictions 50/50, fits
-   a **5-fold out-of-fold isotonic calibrator** on the blend, then refits both models on
-   all seasons with `TK_LOOKUP_FULL` (fixed round counts from validation) and saves
-   everything — both models, blend weight, calibrator, feature list, `global_mean`,
-   `tk_lookup` (= `TK_LOOKUP_FULL`) — as one dict to `../model/ensemble.pkl` via
-   `joblib.dump`. `trackman_history.csv` is only read at training time; `tk_lookup` is
-   baked into the artifact so inference never needs the file.
+   an isotonic calibrator on a **season-wise expanding-window out-of-fold blend**
+   (`expanding_window_oof()` — for each held-out season `Y`, trains fresh LightGBM/
+   CatBoost models on only `season < Y` data, with `global_mean`/`tk_lookup` also
+   recomputed from that same `season < Y` cutoff, so no fold ever sees information from
+   its own or a later season), then refits both models on all seasons with
+   `TK_LOOKUP_FULL` (fixed round counts from validation) and saves everything — both
+   models, blend weight, calibrator, feature list, `global_mean`, `tk_lookup` (=
+   `TK_LOOKUP_FULL`) — as one dict to `../model/ensemble.pkl` via `joblib.dump`.
+   `trackman_history.csv` is only read at training time; `tk_lookup` is baked into the
+   artifact so inference never needs the file. The expanding-window OOF replaced an
+   earlier random `KFold(shuffle=True)` OOF (issue #4, fixed in PR #5) — `asof_*` features are
+   time-cumulative per pitcher/batter, so a random split let a later pitch's training-row
+   features leak an earlier pitch's own outcome into that earlier pitch's OOF prediction;
+   not a competition anti-leakage violation (never touches `test.csv`), but not a
+   strictly clean calibration OOF either.
 2. **`notebooks/inference.ipynb`** — loads `../model/ensemble.pkl`, reads
    `../data/test.csv` + `../data/sample_submission.csv`, rebuilds the same engineered
    features via `build_features()` (using the artifact's `tk_lookup`), blends both
