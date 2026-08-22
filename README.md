@@ -27,7 +27,9 @@ Brier score를 직접 최소화하는 지표이므로 순위(ranking)뿐 아니�
    `trackman_history.csv` 카운트 상황별 리그 lookup(아래 참고) 등 (`build_features()`,
    학습 노트북과 `script.py`에 동일하게 존재)
 3. **LightGBM + CatBoost** 를 각각 학습 후 50:50 블렌드
-4. 블렌드 예측에 **5-fold out-of-fold isotonic 회귀**로 확률 보정
+4. 블렌드 예측에 **시즌 단위 expanding-window out-of-fold isotonic 회귀**로 확률 보정
+   (각 시즌 `Y`를 검증할 때 `season < Y` 데이터로만 학습 — `global_mean`/trackman
+   lookup도 같은 컷오프로 재계산해, 시간순으로 완전히 깨끗한 OOF를 만든다)
 5. `model/ensemble.pkl` (LightGBM 모델 + CatBoost 모델 + 블렌드 비율 + 보정기 +
    피처 목록 + global_mean + trackman lookup 테이블)로 저장 → `src/script.py` +
    `src/requirements.txt` 와 함께 제출용 zip으로 패키징 (`submissions/`)
@@ -63,7 +65,25 @@ lookup 하나로 검증했다가 770.19라는 수치를 얻었는데, PR #3 코�
 `asof_*`(투수/타자의 시간 누적 성적) 피처 특성상 완전한 시간순 OOF는 아니라는
 지적이 나왔다. 대회 안티리키지 규칙 위반은 아니고(평가 서버 `test.csv`는 전혀
 침범하지 않음) v1부터 있던 기존 보정 설계라 v3 고유 문제는 아니라고 판단해,
-[이슈 #4](../../issues/4)로 분리하고 이 PR은 여기서 마무리했다.
+[이슈 #4](../../issues/4)로 분리하고 PR #3은 거기서 마무리했다 — 이 이슈는
+v4에서 고쳤다(아래 참고).
+
+## v4 — isotonic 보정을 시즌 단위 expanding-window OOF로 재설계
+
+[이슈 #4](../../issues/4)의 지적대로, 기존 `KFold(shuffle=True)` OOF를 시즌 단위
+expanding-window로 바꿨다: OOF 대상 시즌 `Y`마다 `season < Y` 데이터로만 학습하고,
+`global_mean`/trackman lookup도 그 컷오프로 다시 계산한다 — 어떤 학습 행도 자신보다
+미래 시즌의 정보를 보지 않는다. 2019는 그 이전 시즌이 없어 OOF 대상에서 빠지고
+(학습에는 계속 포함), 검증용은 2020~2023, 최종 아티팩트용은 2020~2024가 각각
+OOF로 평가된다.
+
+이렇게 재검증한 정직한 점수는 **766.04 → 748.08**로 낮아졌다 — 이전 무작위 OOF가
+계산 전반에 낙관적 편향을 주고 있었다는 뜻이다. 이 낙폭이 "트랙맨 피처 자체가
+사실 효과가 없었다"는 뜻은 아닌지 확인하기 위해, **같은 시즌 단위 OOF로 트랙맨
+피처 유무를 직접 비교**했다: 트랙맨 없음 727.83 vs 있음 748.08, **차이 +20.25**로
+v3의 결론(트랙맨 lookup 피처가 실제로 유효한 신호)이 그대로 재확인됐다. 즉 이전
+낙관적 편향은 트랙맨 유무와 무관하게 전반적으로 걸려 있던 것이었고, v3의 상대적
+개선폭 자체는 견고했다.
 
 ## 실험 이력
 
@@ -76,6 +96,7 @@ lookup 하나로 검증했다가 770.19라는 수치를 얻었는데, PR #3 코�
 | v1 | [`v1_lgb_isotonic.zip`](submissions/v1_lgb_isotonic.zip) | [`experiment/v1-lightgbm-isotonic`](../../pull/1) | LightGBM + 피처 엔지니어링 + isotonic 보정 | 692.66 → 722.50 | **848.64484** |
 | v2 | [`v2_lgb_cat_blend.zip`](submissions/v2_lgb_cat_blend.zip) | [`experiment/v2-lgbm-catboost-blend`](../../pull/2) | LightGBM+CatBoost 50:50 블렌드 + isotonic 보정 | 692.66 / 713.18 / 721.52 → **748.36** | **881.22099** (697/1127위) |
 | v3 | [`v3_lgb_cat_trackman.zip`](submissions/v3_lgb_cat_trackman.zip) | [`experiment/v3-trackman-history`](../../pull/3) | v2 + `trackman_history.csv` 카운트 상황별 리그 lookup 피처(구종/구속/무브먼트, 12개) + CatBoost `best_iteration` off-by-one 수정 | 720.40 / 724.12 / 740.81 → **766.04** | **882.108625189** |
+| v4 | [`v4_forward_oof.zip`](submissions/v4_forward_oof.zip) | [`experiment/v4-forward-oof-calibration`](../../pull/5) | isotonic 보정 OOF를 `KFold(shuffle=True)` → 시즌 단위 expanding-window로 재설계 ([이슈 #4](../../issues/4)) | 720.40 / 724.12 / 740.81 → **748.08** | 제출 대기 |
 
 > Dacon 제출 파일명은 30자 제한(`.zip` 포함)이 있어 `vN_<짧은태그>.zip` 형식을 쓴다.
 
@@ -103,6 +124,15 @@ v3 검증 방법론에서 얻은 교훈: **lookup/집계 테이블도 시즌 필
 기반이든 다른 외부 소스 기반이든 새 lookup/집계 피처를 추가할 때는 처음부터
 검증용(시즌 필터 있음)과 최종 제출용(전체 시즌) lookup을 분리해서 만드는 것을
 기본값으로 삼는다.
+
+v4에서 얻은 핵심 발견: **OOF 기반 보정 파이프라인은 K-fold 분할 방식 자체도
+피처의 시간적 성격을 고려해야 한다.** `asof_*` 피처처럼 "이 시점까지의 누적
+성적"을 담은 컬럼이 있으면, 무작위 K-fold는 같은 선수의 이후 행을 통해 이전 행의
+결과가 간접적으로 학습 데이터에 섞여 들어갈 수 있다 — 대회 규칙 위반은 아니지만
+내부 검증 방법론상 완전히 깨끗하지는 않다. 시즌 단위 expanding-window로 바꾸자
+점수는 낮아졌지만(766.04 → 748.08), 트랙맨 피처의 상대적 기여도(+20.25, 동일
+방법론 하에서 재확인)는 그대로 유지됐다 — **방법론을 고치면 절대 점수는 바뀔 수
+있어도, 잘 설계된 피처의 상대적 가치는 살아남는다**는 것을 확인한 셈이다.
 
 ## 저장소 구조
 
