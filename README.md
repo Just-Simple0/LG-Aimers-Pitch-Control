@@ -40,7 +40,7 @@ Brier score를 직접 최소화하는 지표이므로 순위(ranking)뿐 아니�
 2019~2024년 `trackman_history.csv` 전체를 집계해 "이 카운트에서 리그가 보통 어떤
 구종을 어떤 구위로 던지는가"를 나타내는 정적 lookup 테이블을 만들고, 이 투수의 평소
 구종 비율과의 차이를 피처로 추가했다(v3). 로컬 검증(2024 홀드아웃, isotonic 보정 후)
-에서 748.36 → **765.86**로 개선을 확인했다. lookup 테이블은 학습 시점에만
+에서 748.36 → **766.04**로 개선을 확인했다. lookup 테이블은 학습 시점에만
 `trackman_history.csv`를 읽어 만들고 그 결과를 `model/ensemble.pkl`에 함께 저장하므로,
 추론(`script.py`) 시점에는 `trackman_history.csv` 파일이 필요 없다.
 
@@ -50,7 +50,14 @@ lookup 하나로 검증했다가 770.19라는 수치를 얻었는데, PR #3 코�
 이 lookup에 2024 시즌 Trackman 정보가 이미 섞여 있어 "2024 홀드아웃" 검증 자체가
 미래 정보를 미리 아는 상태였다는 지적을 받았다 — 실제 2025 제출 경로는 안전했지만
 (2025 데이터 자체가 애초에 lookup에 없으므로), 내부 검증 수치만 낙관적으로
-부풀어 있었다. lookup을 시즌별로 분리해 재검증한 정직한 수치가 765.86이다.
+부풀어 있었다. lookup을 시즌별로 분리해 재검증한 수치가 765.86이었다.
+
+이후 3차 리뷰에서 이 프로젝트에 v2부터 있던 별개의 버그도 발견됐다:
+`CatBoostClassifier.get_best_iteration()`은 0-based 인덱스라(직접 검증:
+`get_best_iteration()`이 145면 `use_best_model=True`로 선택된 실제 모델의
+`tree_count_`는 146), 이 값을 그대로 `CatBoostClassifier(iterations=...)`에 넘기면
+검증에서 선택된 모델보다 트리가 1개 적게 재현된다. `+ 1` 보정 후 재검증한 최종
+수치가 **766.04**다 (LightGBM의 `best_iteration_`은 이미 카운트라 이 문제가 없다).
 
 ## 실험 이력
 
@@ -62,7 +69,7 @@ lookup 하나로 검증했다가 770.19라는 수치를 얻었는데, PR #3 코�
 | baseline | — | `main` (초기 커밋) | RandomForest, 중앙값 대치 | ~454 | — |
 | v1 | [`v1_lgb_isotonic.zip`](submissions/v1_lgb_isotonic.zip) | [`experiment/v1-lightgbm-isotonic`](../../pull/1) | LightGBM + 피처 엔지니어링 + isotonic 보정 | 692.66 → 722.50 | **848.64484** |
 | v2 | [`v2_lgb_cat_blend.zip`](submissions/v2_lgb_cat_blend.zip) | [`experiment/v2-lgbm-catboost-blend`](../../pull/2) | LightGBM+CatBoost 50:50 블렌드 + isotonic 보정 | 692.66 / 713.18 / 721.52 → **748.36** | **881.22099** (697/1127위) |
-| v3 | [`v3_lgb_cat_trackman.zip`](submissions/v3_lgb_cat_trackman.zip) | [`experiment/v3-trackman-history`](../../pull/3) | v2 + `trackman_history.csv` 카운트 상황별 리그 lookup 피처(구종/구속/무브먼트, 12개) | 720.40 / 724.12 / 740.81 → **765.86** | 제출 대기 |
+| v3 | [`v3_lgb_cat_trackman.zip`](submissions/v3_lgb_cat_trackman.zip) | [`experiment/v3-trackman-history`](../../pull/3) | v2 + `trackman_history.csv` 카운트 상황별 리그 lookup 피처(구종/구속/무브먼트, 12개) + CatBoost `best_iteration` off-by-one 수정 | 720.40 / 724.12 / 740.81 → **766.04** | 제출 대기 |
 
 > Dacon 제출 파일명은 30자 제한(`.zip` 포함)이 있어 `vN_<짧은태그>.zip` 형식을 쓴다.
 
