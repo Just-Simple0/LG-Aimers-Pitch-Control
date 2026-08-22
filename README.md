@@ -26,13 +26,17 @@ Brier score를 직접 최소화하는 지표이므로 순위(ranking)뿐 아니�
    상호작용, cold-start 스무딩된 asof 성공률, 매치업 차이, 구종 성향, 주기성 인코딩,
    `trackman_history.csv` 카운트 상황별 리그 lookup(아래 참고) 등 (`build_features()`,
    학습 노트북과 `script.py`에 동일하게 존재)
-3. **LightGBM + CatBoost** 를 각각 학습 후 50:50 블렌드
-4. 블렌드 예측에 **시즌 단위 expanding-window out-of-fold isotonic 회귀**로 확률 보정
-   (각 시즌 `Y`를 검증할 때 `season < Y` 데이터로만 학습 — `global_mean`/trackman
-   lookup도 같은 컷오프로 재계산해, 시간순으로 완전히 깨끗한 OOF를 만든다)
-5. `model/ensemble.pkl` (LightGBM 모델 + CatBoost 모델 + 블렌드 비율 + 보정기 +
-   피처 목록 + global_mean + trackman lookup 테이블)로 저장 → `src/script.py` +
-   `src/requirements.txt` 와 함께 제출용 zip으로 패키징 (`submissions/`)
+3. **LightGBM + CatBoost** 를 각각 학습
+4. **시즌 단위 expanding-window out-of-fold** 예측(각 시즌 `Y`를 검증할 때
+   `season < Y` 데이터로만 학습 — `global_mean`/trackman lookup도 같은 컷오프로
+   재계산해 시간순으로 완전히 깨끗한 OOF를 만든다)으로 **블렌드 가중치와 보정
+   순서를 격자 탐색**한다 (v5부터, 기존 고정 50:50에서 변경) — "블렌드 후
+   보정"과 "모델별 보정 후 블렌드" 두 순서를 비교해 2024 홀드아웃 기준 더 나은
+   조합을 고른다
+5. `model/ensemble.pkl` (LightGBM 모델 + CatBoost 모델 + 블렌드 비율 + 보정 모드 +
+   보정기(들) + 피처 목록 + global_mean + trackman lookup 테이블)로 저장 →
+   `src/script.py` + `src/requirements.txt` 와 함께 제출용 zip으로 패키징
+   (`submissions/`)
 
 `trackman_history.csv`의 `pitcher_trackman_id`/`batter_trackman_id`는
 `train.csv`/`test.csv`의 `pitcher_id`/`batter_id`와 겹치는 값이 0건이고(직접 확인),
@@ -97,6 +101,7 @@ v3의 결론(트랙맨 lookup 피처가 실제로 유효한 신호)이 그대로
 | v2 | [`v2_lgb_cat_blend.zip`](submissions/v2_lgb_cat_blend.zip) | [`experiment/v2-lgbm-catboost-blend`](../../pull/2) | LightGBM+CatBoost 50:50 블렌드 + isotonic 보정 | 692.66 / 713.18 / 721.52 → **748.36** | **881.22099** (697/1127위) |
 | v3 | [`v3_lgb_cat_trackman.zip`](submissions/v3_lgb_cat_trackman.zip) | [`experiment/v3-trackman-history`](../../pull/3) | v2 + `trackman_history.csv` 카운트 상황별 리그 lookup 피처(구종/구속/무브먼트, 12개) + CatBoost `best_iteration` off-by-one 수정 | 720.40 / 724.12 / 740.81 → **766.04** | **882.108625189** |
 | v4 | [`v4_forward_oof.zip`](submissions/v4_forward_oof.zip) | [`experiment/v4-forward-oof-calibration`](../../pull/5) | isotonic 보정 OOF를 `KFold(shuffle=True)` → 시즌 단위 expanding-window로 재설계 ([이슈 #4](../../issues/4)) | 720.40 / 724.12 / 740.81 → **748.08** | 제출 대기 |
+| v5 | [`v5_blend_tune.zip`](submissions/v5_blend_tune.zip) | [`experiment/v5-blend-calib-tuning`](../../pull/6) | 블렌드 가중치(w_lgb=0.35)를 격자 탐색으로 튜닝 (보정 순서·트랙맨 매치업 키 확장도 실험했으나 기각 — 아래 참고) | 720.40 / 724.12 / — → **750.75** | 제출 대기 |
 
 > Dacon 제출 파일명은 30자 제한(`.zip` 포함)이 있어 `vN_<짧은태그>.zip` 형식을 쓴다.
 
@@ -133,6 +138,30 @@ v4에서 얻은 핵심 발견: **OOF 기반 보정 파이프라인은 K-fold 분
 점수는 낮아졌지만(766.04 → 748.08), 트랙맨 피처의 상대적 기여도(+20.25, 동일
 방법론 하에서 재확인)는 그대로 유지됐다 — **방법론을 고치면 절대 점수는 바뀔 수
 있어도, 잘 설계된 피처의 상대적 가치는 살아남는다**는 것을 확인한 셈이다.
+
+v5에서는 세 가지 아이디어를 v4가 만든 leakage-free OOF 인프라로 검증했다.
+
+1. **블렌드 가중치 학습** — 고정 50:50 대신 `W_GRID`(0.10~0.90, 0.05 간격)로
+   격자 탐색한 결과 **w_lgb=0.35**가 최적으로 나왔다 (CatBoost 비중을 높이는
+   쪽). 748.08 → **750.75**로 개선.
+2. **보정 순서 비교** — "블렌드 후 보정"(기존 방식)과 "모델별 보정 후 블렌드"를
+   비교한 결과, 모든 실험에서 **블렌드 후 보정이 항상 더 좋았다** — 순서를
+   바꿀 필요는 없었지만, 그동안 검증 없이 써 온 선택이 실제로 최선이었음을
+   확인했다.
+3. **트랙맨 lookup 키에 `same_hand`(투수·타자 좌우 매치업) 추가** — 시도했지만
+   **기각했다**. 같은 (w, 순서)로 고정한 ablation에서 카운트 키만 쓴 경우
+   750.75, `same_hand`를 추가한 경우 749.34로 오히려 **-1.41 악화**됐다.
+   매치업 정보는 이미 `same_hand` 단일 피처로 모델에 들어가 있어서, lookup
+   키에까지 추가하면 새 신호보다 셀당 표본 수 감소(72개 조합, 평균
+   25,000행/셀)로 인한 노이즈가 더 크게 작용한 것으로 보인다.
+
+v5에서 얻은 핵심 발견: **"저렴한 실험 인프라"를 한 번 잘 만들어두면 아이디어를
+빠르게 검증(하고 기각)할 수 있다.** expanding-window OOF에서 LightGBM/CatBoost
+예측을 분리해서 반환하도록만 바꿔두니, 모델을 다시 학습하지 않고도 블렌드
+가중치 17개 × 보정 순서 2개 = 34개 조합을 몇 초 만에 비교할 수 있었다. 반면
+③번(트랙맨 키 확장)처럼 실제 학습이 다시 필요한 아이디어는 시도해보기 전에는
+효과를 알 수 없었고, 결과적으로 기각됐다 — **아이디어를 실행에 옮기는 비용이
+낮을수록 더 과감하게 시도하고 정직하게 버릴 수 있다.**
 
 ## 저장소 구조
 

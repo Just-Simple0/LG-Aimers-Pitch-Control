@@ -149,12 +149,15 @@ def main():
     lgbm_model = artifact["lgbm_model"]
     cb_model = artifact["catboost_model"]
     blend_w_lgb = artifact["blend_w_lgb"]
+    calibration_mode = artifact["calibration_mode"]
     calibrator = artifact["calibrator"]
+    calibrator_lgb = artifact["calibrator_lgb"]
+    calibrator_cb = artifact["calibrator_cb"]
     cat_cols = artifact["cat_cols"]
     all_features = artifact["all_features"]
     global_mean = artifact["global_mean"]
     tk_lookup = artifact["tk_lookup"]
-    print(f" OK. n_features={len(all_features)}")
+    print(f" OK. n_features={len(all_features)} calibration_mode={calibration_mode}")
 
     # ---- 테스트 데이터 로드 ----
     print("Load test data...")
@@ -174,13 +177,19 @@ def main():
         X_cb[c] = X_cb[c].astype(str)
     print(f" features={X.shape[1]}")
 
-    # ---- 예측 (LightGBM/CatBoost 블렌드) + isotonic 보정 ----
+    # ---- 예측 (LightGBM/CatBoost) + 블렌드/보정 ----
+    # calibration_mode == "calibrate_then_blend": 모델별로 먼저 isotonic 보정한 뒤 블렌드.
+    # 그 외("blend_then_calibrate"): 먼저 블렌드한 뒤 블렌드 전체에 isotonic 보정 1개 적용
+    # (학습 노트북 섹션 6에서 2024 홀드아웃 기준으로 데이터 기반으로 고른 조합).
     print("Inference model...")
     if len(X):
         p_lgb = lgbm_model.predict_proba(X)[:, 1]
         p_cb = cb_model.predict_proba(X_cb)[:, 1]
-        raw_preds = blend_w_lgb * p_lgb + (1 - blend_w_lgb) * p_cb
-        preds = calibrator.predict(raw_preds)
+        if calibration_mode == "calibrate_then_blend":
+            preds = blend_w_lgb * calibrator_lgb.predict(p_lgb) + (1 - blend_w_lgb) * calibrator_cb.predict(p_cb)
+        else:
+            raw_preds = blend_w_lgb * p_lgb + (1 - blend_w_lgb) * p_cb
+            preds = calibrator.predict(raw_preds)
     else:
         preds = []
     print(f" preds={len(preds)}")

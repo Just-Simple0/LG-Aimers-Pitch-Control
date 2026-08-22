@@ -122,16 +122,30 @@ each notebook's intro cell for the exact `../` vs `./` convention).
    rates, matchup diffs, pitch-mix and cyclical encodings, plus 12 features merged from
    the passed-in `tk_lookup` and this pitcher's deviation from the league's count-state
    pitch mix; the merge uses `validate="many_to_one"` to guard against duplicate lookup
-   keys), trains **LightGBM** and **CatBoost** separately (validated by holding out
-   season 2024 with `TK_LOOKUP_VAL`, early-stopped), blends their predictions 50/50, fits
-   an isotonic calibrator on a **season-wise expanding-window out-of-fold blend**
-   (`expanding_window_oof()` — for each held-out season `Y`, trains fresh LightGBM/
-   CatBoost models on only `season < Y` data, with `global_mean`/`tk_lookup` also
-   recomputed from that same `season < Y` cutoff, so no fold ever sees information from
-   its own or a later season), then refits both models on all seasons with
-   `TK_LOOKUP_FULL` (fixed round counts from validation) and saves everything — both
-   models, blend weight, calibrator, feature list, `global_mean`, `tk_lookup` (=
-   `TK_LOOKUP_FULL`) — as one dict to `../model/ensemble.pkl` via `joblib.dump`.
+   keys — a `same_hand` hand-matchup dimension was tried as a fourth lookup key in v5
+   but rejected after an ablation showed it made the holdout score worse, -1.41, once
+   blend weight was held fixed; see the v5 experiment history in README.md), trains
+   **LightGBM** and **CatBoost** separately (validated by holding out season 2024 with
+   `TK_LOOKUP_VAL`, early-stopped), then runs a **season-wise expanding-window
+   out-of-fold** pass (`expanding_window_oof()` — for each held-out season `Y`, trains
+   fresh LightGBM/CatBoost models on only `season < Y` data, with `global_mean`/
+   `tk_lookup` also recomputed from that same `season < Y` cutoff, so no fold ever sees
+   information from its own or a later season, returning the two models' OOF
+   predictions **separately**, unblended) to **grid-search the blend weight and
+   calibration order** (v5; previously a fixed 50/50 blend): for each candidate weight
+   in `W_GRID`, both "blend-then-calibrate" (blend first, fit one isotonic calibrator on
+   the blend — the original v3/v4 design) and "calibrate-then-blend" (fit one isotonic
+   calibrator per model, then blend the calibrated outputs) are scored against the 2024
+   holdout, and the best `(weight, order)` pair is kept — in practice
+   blend-then-calibrate has always won every round, at `w_lgb≈0.35`. Both models are
+   then refit on all seasons with `TK_LOOKUP_FULL` (fixed round counts from
+   validation), the OOF pass is repeated on the full 2019–2024 data to refit the
+   calibrator(s) at that same chosen weight/order, and everything is saved to
+   `../model/ensemble.pkl` via `joblib.dump` — both models, blend weight,
+   `calibration_mode` (`"blend_then_calibrate"` or `"calibrate_then_blend"`), the
+   calibrator(s) (`calibrator` for the blend-then-calibrate case, or
+   `calibrator_lgb`/`calibrator_cb` for calibrate-then-blend — the unused slot(s) are
+   `None`), feature list, `global_mean`, `tk_lookup` (= `TK_LOOKUP_FULL`).
    `trackman_history.csv` is only read at training time; `tk_lookup` is baked into the
    artifact so inference never needs the file. The expanding-window OOF replaced an
    earlier random `KFold(shuffle=True)` OOF (issue #4, fixed in PR #5) — `asof_*` features are
@@ -141,10 +155,13 @@ each notebook's intro cell for the exact `../` vs `./` convention).
    strictly clean calibration OOF either.
 2. **`notebooks/inference.ipynb`** — loads `../model/ensemble.pkl`, reads
    `../data/test.csv` + `../data/sample_submission.csv`, rebuilds the same engineered
-   features via `build_features()` (using the artifact's `tk_lookup`), blends both
-   models' `predict_proba` output, applies the isotonic calibrator, merges predictions
-   back onto `sample_submission`'s `row_id` order (unmatched rows keep the placeholder
-   value), and writes `../output/submission.csv`.
+   features via `build_features()` (using the artifact's `tk_lookup`), gets both models'
+   `predict_proba` output, then branches on `calibration_mode`: `calibrate_then_blend`
+   applies each model's own calibrator first and blends the calibrated outputs;
+   otherwise (`blend_then_calibrate`) it blends the raw outputs first and applies the
+   single calibrator to the blend. Merges predictions back onto `sample_submission`'s
+   `row_id` order (unmatched rows keep the placeholder value), and writes
+   `../output/submission.csv`.
 
 Because feature engineering is plain Python (`build_features()`), not bundled inside a
 sklearn `Pipeline`, any change to it in the training notebook must be mirrored
