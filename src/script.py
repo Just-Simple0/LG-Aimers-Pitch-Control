@@ -36,14 +36,8 @@ def load_sample_submission(path):
 # 학습 때 사용한 피처 엔지니어링 (그대로) — 반드시 학습 노트북의 build_features()와 동일해야 함
 # =======================
 
-def build_features(df, global_mean):
-    """모델 입력 피처 생성. row_id를 제외한 원본 컬럼 + 파생 피처를 만든다.
-
-    모든 파생 피처는 현재 행 내부의 값만 사용하므로(다른 행 집계 없음), 평가 데이터의
-    각 행을 독립적으로 예측한다는 대회 규칙을 지킨다. global_mean은 학습 시점에
-    train.csv 전체로 계산해 모델 아티팩트에 저장해 둔 상수이며, 평가 데이터로부터
-    다시 계산하지 않는다.
-    """
+def build_features(df, global_mean, tk_lookup):
+    """모델 입력 피처 생성. row_id를 제외한 원본 컬럼 + 파생 피처를 만든다."""
     df = df.copy()
 
     df["is_two_strike"] = (df["strikes_before"] >= 2).astype(int)
@@ -88,7 +82,22 @@ def build_features(df, global_mean):
     df["dow_sin"] = np.sin(2 * np.pi * df["game_dayofweek"] / 7)
     df["dow_cos"] = np.cos(2 * np.pi * df["game_dayofweek"] / 7)
 
-    return df.drop(columns=[ID_COL])
+    tk_keys = ["balls_before", "strikes_before", "outs_before"]
+    tk_cols = [c for c in tk_lookup.columns if c.startswith("tk_")]
+    tk_lookup = tk_lookup[tk_keys + tk_cols].copy()
+    for k in tk_keys:
+        tk_lookup[k] = tk_lookup[k].astype(df[k].dtype)
+    orig_index = df.index
+    df = df.merge(
+        tk_lookup, on=tk_keys, how="left",
+        validate="many_to_one", sort=False,
+    )
+    df.index = orig_index
+    df["tk_fastball_dev"] = fb - df["tk_fastball_rate"]
+    df["tk_breaking_dev"] = br - df["tk_breaking_rate"]
+    df["tk_offspeed_dev"] = os_ - df["tk_offspeed_rate"]
+
+    return df.drop(columns=[ID_COL], errors="ignore")
 
 
 # =======================
@@ -134,7 +143,7 @@ def main():
     MODEL_PATH = os.path.join(MODEL_DIR, "ensemble.pkl")
     OUT_PATH = os.path.join(OUT_DIR, "submission.csv")
 
-    # ---- 모델 아티팩트 로드 (LightGBM + CatBoost 블렌드 + isotonic 보정기 + 피처 목록 + global_mean) ----
+    # ---- 모델 아티팩트 로드 (LightGBM + CatBoost 블렌드 + isotonic 보정기 + 피처 목록 + global_mean + tk_lookup) ----
     print("Load model...")
     artifact = joblib.load(MODEL_PATH)
     lgbm_model = artifact["lgbm_model"]
@@ -144,6 +153,7 @@ def main():
     cat_cols = artifact["cat_cols"]
     all_features = artifact["all_features"]
     global_mean = artifact["global_mean"]
+    tk_lookup = artifact["tk_lookup"]
     print(f" OK. n_features={len(all_features)}")
 
     # ---- 테스트 데이터 로드 ----
@@ -155,7 +165,7 @@ def main():
     # ---- 전처리 & 피처 엔지니어링 (학습과 동일) ----
     print("Build features...")
     ids = test[ID_COL].tolist()
-    X = build_features(test, global_mean)
+    X = build_features(test, global_mean, tk_lookup)
     X = X[all_features]
     for c in cat_cols:
         X[c] = X[c].astype("category")
