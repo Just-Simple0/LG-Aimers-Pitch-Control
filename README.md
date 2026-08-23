@@ -22,10 +22,10 @@ Brier score를 직접 최소화하는 지표이므로 순위(ranking)뿐 아니�
 ## 현재 파이프라인 (main)
 
 1. `test.csv` 헤더로 사용 가능한 피처 47개를 고정 (`train.csv`에만 있는 컬럼은 사용 불가)
-2. 같은 행 내부 값 또는 정적 lookup 테이블로 35개 파생 피처 생성 — 카운트/레버리지
-   상호작용, cold-start 스무딩된 asof 성공률, 매치업 차이, 구종 성향, 주기성 인코딩,
-   `trackman_history.csv` 카운트 상황별 리그 lookup(아래 참고) 등 (`build_features()`,
-   학습 노트북과 `script.py`에 동일하게 존재)
+2. 같은 행 내부 값 또는 정적 lookup 테이블로 38개 파생 피처 생성 — 카운트/레버리지
+   상호작용(`li` 기반 3개 포함 — v8, 아래 참고), cold-start 스무딩된 asof 성공률,
+   매치업 차이, 구종 성향, 주기성 인코딩, `trackman_history.csv` 카운트 상황별 리그
+   lookup(아래 참고) 등 (`build_features()`, 학습 노트북과 `script.py`에 동일하게 존재)
 3. **LightGBM + CatBoost** 를 각각 학습
 4. **KFold(shuffle=True, 5-fold) out-of-fold** 예측(이미 만들어진 학습 피처
    전체를 5개 fold로 무작위 분할해, 각 fold를 나머지 4개 fold로 학습한 모델로
@@ -124,6 +124,49 @@ n_splits=5, random_state=42)로 되돌렸다 — `TK_LOOKUP_VAL`/`TK_LOOKUP_FULL
 제외했다 — 여러 변경을 동시에 묶으면 재제출 결과가 나와도 무엇 때문인지 구분할
 수 없기 때문이다.
 
+## v8 — li(leverage index) 상호작용 피처
+
+`li`(leverage index) 컬럼은 원본 데이터에 그대로 들어 있었지만(`FEATURES`를 통해
+모델 입력에는 포함됨) `build_features()`에서 파생 상호작용 피처가 하나도 없었다.
+세이버메트릭스 문헌에서 leverage index는 "이 상황이 승패에 얼마나 중요한가"를
+나타내는 지표로, 고레버리지 상황에서 투수 행동/제구가 달라질 수 있다는 가설을
+`li` 원본 값만으로는 모델이 충분히 학습하지 못할 수 있다고 보고 파생 피처를
+추가했다.
+
+**임계치는 추측이 아니라 `train.csv`의 실제 `li` 분포를 직접 확인해서 정했다**
+(1,475,092행, 결측 0건): 평균 0.98, 중앙값 0.80, 표준편차 0.89, 최댓값 10.83.
+분위수: 90분위 2.02, 95분위 2.63. 세이버메트릭스 관행에서 자주 쓰는 임계치
+1.5는 이 데이터에서 상위 약 19.7%(`li >= 1.5`)에 해당해 "흔치는 않지만
+너무 희소하지도 않은" 합리적인 컷오프로 확인되어 그대로 채택했다.
+
+추가한 피처 3개(`build_features()`, 기존 `late_and_close` 패턴과 일관되게
+카운트/레버리지 블록에 배치):
+
+- `is_high_leverage = (li >= 1.5).astype(int)` — 고레버리지 상황 플래그
+- `li_count_diff = li * count_diff` — 레버리지와 볼카운트 압박의 상호작용
+- `li_late_close = li * late_and_close` — 레버리지와 "후반 접전" 상황의 상호작용
+
+**필수 ablation** (`main` 5a68620 기준, 동일 KFold(shuffle=True, 5-fold) OOF +
+블렌드 가중치/보정 순서 격자 탐색, 2024 홀드아웃):
+
+| 실험 | 파생 피처 수 | 선택된 (order, w_lgb) | 로컬 점수 |
+|---|---|---|---|
+| 기준(main, li 피처 없음) | 35 | blend_then_calibrate, 0.50 | 766.04 |
+| **li 피처 포함(채택)** | 38 | calibrate_then_blend, 0.45 | **774.07** |
+
+**+8.03 개선** — same_hand(v5, -1.41로 기각)와 뚜렷이 다른 방향과 크기의 양의
+신호이므로 **채택**했다. 최적 블렌드 순서가 `blend_then_calibrate`에서
+`calibrate_then_blend`로 바뀐 점도 흥미로운데, li 상호작용 피처가 두 모델의
+예측 분포를 서로 다르게 바꿔 모델별 개별 보정이 더 유리해진 것으로 추정된다
+(정확한 원인 분석은 이번 실험 범위 밖).
+
+이 PR은 다른 v8 백로그 항목(NN 재검증, 시즌 워크로드 피처)과 `main`에서 독립적으로
+분기했다 — 원인 격리를 위해 서로 stacking하지 않는다(자세한 배경은
+`.omc/plans/v8-backlog-nn-li-workload.md` 참고). **이 PR의 통과 기준도 로컬
+홀드아웃 점수가 아니다** — v4/v5/v6가 로컬은 개선됐지만 실제 리더보드는 악화된
+전례가 있으므로(v7 절 참고), 이번 로컬 개선(+8.03)은 강한 정황 증거로만 받아들이고
+**Dacon 재제출 실측 점수로 확인되기 전까지는 머지하지 않는다.**
+
 ## 실험 이력
 
 각 실험 단계는 `experiment/vN-설명` 브랜치에서 진행하고, PR로 `main`에 merge한다.
@@ -138,6 +181,7 @@ n_splits=5, random_state=42)로 되돌렸다 — `TK_LOOKUP_VAL`/`TK_LOOKUP_FULL
 | v4 | [`v4_forward_oof.zip`](submissions/v4_forward_oof.zip) | [`experiment/v4-forward-oof-calibration`](../../pull/5) | isotonic 보정 OOF를 `KFold(shuffle=True)` → 시즌 단위 expanding-window로 재설계 ([이슈 #4](../../issues/4)) | 720.40 / 724.12 / 740.81 → **748.08** | **871.3183926356** |
 | v5 | [`v5_blend_tune.zip`](submissions/v5_blend_tune.zip) | [`experiment/v5-blend-calib-tuning`](../../pull/6) | 블렌드 가중치(w_lgb=0.35)를 격자 탐색으로 튜닝 (보정 순서·트랙맨 매치업 키 확장도 실험했으나 기각 — 아래 참고) | 720.40 / 724.12 / — → **750.75** | **876.9277353124** |
 | v7 | [`v7_kfold_calib.zip`](submissions/v7_kfold_calib.zip) | `experiment/v7-kfold-calibration` | 보정용 OOF 생성을 expanding-window에서 KFold(shuffle=True, 5-fold)로 되돌림 (원인 조사·A/B/C 실험은 위 "v7" 절 참고, v6/NN은 이 변경에서 제외) | 720.40 / 724.12 / — → **766.04** | 제출 대기(재검증용) |
+| v8-li | [`v8_li_leverage.zip`](submissions/v8_li_leverage.zip) | [`experiment/v8-li-leverage`](../../pull/9) | `main`(v7) 기준 `li`(leverage index) 파생 피처 3개 추가(`is_high_leverage`/`li_count_diff`/`li_late_close`, 위 "v8" 절 참고) | 720.59 / 740.89 / 766.04(li 없음) → **774.07**(+8.03) | 머지 보류(Dacon 재제출 확인 전) |
 
 > Dacon 제출 파일명은 30자 제한(`.zip` 포함)이 있어 `vN_<짧은태그>.zip` 형식을 쓴다.
 
