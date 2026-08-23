@@ -117,14 +117,19 @@ each notebook's intro cell for the exact `../` vs `./` convention).
    of 2019–2024 and used it for both validation and the final model, which let 2024's
    own Trackman data leak into the "2024 holdout" validation score (caught via PR #3
    code review); the 2025 submission path itself was never affected, only the internal
-   validation number was optimistic. Then builds 35 row-independent engineered features
+   validation number was optimistic. Then builds 38 row-independent engineered features
    (`build_features()` — count-state/leverage interactions, cold-start-smoothed `asof_*`
    rates, matchup diffs, pitch-mix and cyclical encodings, plus 12 features merged from
    the passed-in `tk_lookup` and this pitcher's deviation from the league's count-state
    pitch mix; the merge uses `validate="many_to_one"` to guard against duplicate lookup
    keys — a `same_hand` hand-matchup dimension was tried as a fourth lookup key in v5
    but rejected after an ablation showed it made the holdout score worse, -1.41, once
-   blend weight was held fixed; see the v5 experiment history in README.md), trains
+   blend weight was held fixed; see the v5 experiment history in README.md; v8 added 3
+   `li` (leverage index) derived features — `is_high_leverage` (`li >= 1.5`, threshold
+   chosen by inspecting `train.csv`'s actual `li` distribution: mean 0.98, median 0.80,
+   `li >= 1.5` covers the top ~19.7%), `li_count_diff` (`li * count_diff`), and
+   `li_late_close` (`li * late_and_close`) — kept after an ablation showed +8.03 on the
+   identical 2024 holdout; see the v8 experiment history in README.md), trains
    **LightGBM** and **CatBoost** separately (validated by holding out season 2024 with
    `TK_LOOKUP_VAL`, early-stopped), then runs a **KFold(shuffle=True, n_splits=5,
    random_state=42) out-of-fold** pass (`kfold_oof()` — splits the already-engineered
