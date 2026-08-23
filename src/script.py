@@ -50,6 +50,10 @@ def build_features(df, global_mean, tk_lookup):
     df["abs_score_diff_pitcher"] = df["score_diff_pitcher_team"].abs()
     df["late_and_close"] = ((df["inning"] >= 8) & (df["abs_score_diff_pitcher"] <= 1)).astype(int)
 
+    df["is_high_leverage"] = (df["li"] >= 1.5).astype(int)
+    df["li_count_diff"] = df["li"] * df["count_diff"]
+    df["li_late_close"] = df["li"] * df["late_and_close"]
+
     df["same_hand"] = (df["pitcher_hand"] == df["batter_hand"]).astype(int)
 
     df["pitcher_cold_start"] = df["asof_pitcher_n"].fillna(0).eq(0).astype(int)
