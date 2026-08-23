@@ -126,18 +126,17 @@ each notebook's intro cell for the exact `../` vs `./` convention).
    but rejected after an ablation showed it made the holdout score worse, -1.41, once
    blend weight was held fixed; see the v5 experiment history in README.md), trains
    **LightGBM** and **CatBoost** separately (validated by holding out season 2024 with
-   `TK_LOOKUP_VAL`, early-stopped), then runs a **season-wise expanding-window
-   out-of-fold** pass (`expanding_window_oof()` — for each held-out season `Y`, trains
-   fresh LightGBM/CatBoost models on only `season < Y` data, with `global_mean`/
-   `tk_lookup` also recomputed from that same `season < Y` cutoff, so no fold ever sees
-   information from its own or a later season, returning the two models' OOF
-   predictions **separately**, unblended) to **grid-search the blend weight and
+   `TK_LOOKUP_VAL`, early-stopped), then runs a **KFold(shuffle=True, n_splits=5,
+   random_state=42) out-of-fold** pass (`kfold_oof()` — splits the already-engineered
+   training rows into 5 random folds and, for each fold, trains fresh LightGBM/CatBoost
+   models on the other 4 folds and predicts the held-out fold, returning the two models'
+   OOF predictions **separately**, unblended) to **grid-search the blend weight and
    calibration order** (v5; previously a fixed 50/50 blend): for each candidate weight
    in `W_GRID`, both "blend-then-calibrate" (blend first, fit one isotonic calibrator on
    the blend — the original v3/v4 design) and "calibrate-then-blend" (fit one isotonic
    calibrator per model, then blend the calibrated outputs) are scored against the 2024
    holdout, and the best `(weight, order)` pair is kept — in practice
-   blend-then-calibrate has always won every round, at `w_lgb≈0.35`. Both models are
+   blend-then-calibrate has always won every round. Both models are
    then refit on all seasons with `TK_LOOKUP_FULL` (fixed round counts from
    validation), the OOF pass is repeated on the full 2019–2024 data to refit the
    calibrator(s) at that same chosen weight/order, and everything is saved to
@@ -147,12 +146,31 @@ each notebook's intro cell for the exact `../` vs `./` convention).
    `calibrator_lgb`/`calibrator_cb` for calibrate-then-blend — the unused slot(s) are
    `None`), feature list, `global_mean`, `tk_lookup` (= `TK_LOOKUP_FULL`).
    `trackman_history.csv` is only read at training time; `tk_lookup` is baked into the
-   artifact so inference never needs the file. The expanding-window OOF replaced an
-   earlier random `KFold(shuffle=True)` OOF (issue #4, fixed in PR #5) — `asof_*` features are
-   time-cumulative per pitcher/batter, so a random split let a later pitch's training-row
-   features leak an earlier pitch's own outcome into that earlier pitch's OOF prediction;
-   not a competition anti-leakage violation (never touches `test.csv`), but not a
-   strictly clean calibration OOF either.
+   artifact so inference never needs the file.
+
+   **History of the calibration-OOF mechanism (issue #4 / PR #5 / v7):** v1–v3 used
+   `KFold(shuffle=True)` for this OOF. PR #5 (issue #4, GPT Pro 4th-round review) pointed
+   out this wasn't strictly leakage-free — `asof_*` features are time-cumulative per
+   pitcher/batter, so a random split can let a later pitch's training-row features leak
+   an earlier pitch's own outcome into that earlier pitch's OOF prediction (not a
+   competition anti-leakage violation, since it never touches `test.csv` — but not a
+   strictly clean internal calibration OOF either). v4–v6 replaced it with a season-wise
+   **expanding-window** OOF (`expanding_window_oof()` — for each held-out season `Y`,
+   train fresh models on only `season < Y` data, with `global_mean`/`tk_lookup` also
+   recomputed from that cutoff, so no fold ever sees information from its own or a later
+   season). This was more rigorous in theory, but a dedicated investigation (local
+   2024-holdout A/B/C experiment, see README.md's "v7" section) found it scored
+   noticeably lower locally than the original KFold approach (~15pts lower) and
+   coincided with three straight real Dacon leaderboard regressions (v3 KFold: 882.11 →
+   v4/v5/v6 expanding-window: 871–877) despite each of v4/v5/v6 showing local
+   *improvements* over its predecessor — the opposite of what local validation predicted.
+   **v7 reverted the calibration-OOF mechanism back to `KFold(shuffle=True, n_splits=5,
+   random_state=42)`** (`kfold_oof()`, described above) while keeping every other
+   issue #4/PR #5 fix intact (the `TK_LOOKUP_VAL`/`TK_LOOKUP_FULL` season split above is
+   a *different* leak-prevention fix and was never reverted). This re-accepts the same
+   minor OOF circularity v1–v3 always had, on the strength of v3's real-world track
+   record — see README.md's "v7" section for the full experiment table and caveats
+   (local score is not this change's real acceptance bar; a fresh Dacon resubmission is).
 2. **`notebooks/inference.ipynb`** — loads `../model/ensemble.pkl`, reads
    `../data/test.csv` + `../data/sample_submission.csv`, rebuilds the same engineered
    features via `build_features()` (using the artifact's `tk_lookup`), gets both models'

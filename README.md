@@ -27,12 +27,13 @@ Brier score를 직접 최소화하는 지표이므로 순위(ranking)뿐 아니�
    `trackman_history.csv` 카운트 상황별 리그 lookup(아래 참고) 등 (`build_features()`,
    학습 노트북과 `script.py`에 동일하게 존재)
 3. **LightGBM + CatBoost** 를 각각 학습
-4. **시즌 단위 expanding-window out-of-fold** 예측(각 시즌 `Y`를 검증할 때
-   `season < Y` 데이터로만 학습 — `global_mean`/trackman lookup도 같은 컷오프로
-   재계산해 시간순으로 완전히 깨끗한 OOF를 만든다)으로 **블렌드 가중치와 보정
-   순서를 격자 탐색**한다 (v5부터, 기존 고정 50:50에서 변경) — "블렌드 후
-   보정"과 "모델별 보정 후 블렌드" 두 순서를 비교해 2024 홀드아웃 기준 더 나은
-   조합을 고른다
+4. **KFold(shuffle=True, 5-fold) out-of-fold** 예측(이미 만들어진 학습 피처
+   전체를 5개 fold로 무작위 분할해, 각 fold를 나머지 4개 fold로 학습한 모델로
+   예측)으로 **블렌드 가중치와 보정 순서를 격자 탐색**한다 (v5부터, 기존 고정
+   50:50에서 변경) — "블렌드 후 보정"과 "모델별 보정 후 블렌드" 두 순서를
+   비교해 2024 홀드아웃 기준 더 나은 조합을 고른다. (이 OOF 메커니즘은 v4~v6
+   에서는 시즌 단위 expanding-window였다가 v7에서 KFold로 되돌렸다 — 아래
+   "v7" 절 참고)
 5. `model/ensemble.pkl` (LightGBM 모델 + CatBoost 모델 + 블렌드 비율 + 보정 모드 +
    보정기(들) + 피처 목록 + global_mean + trackman lookup 테이블)로 저장 →
    `src/script.py` + `src/requirements.txt` 와 함께 제출용 zip으로 패키징
@@ -89,6 +90,40 @@ v3의 결론(트랙맨 lookup 피처가 실제로 유효한 신호)이 그대로
 낙관적 편향은 트랙맨 유무와 무관하게 전반적으로 걸려 있던 것이었고, v3의 상대적
 개선폭 자체는 견고했다.
 
+## v7 — isotonic 보정 OOF를 KFold(shuffle)로 되돌림
+
+v4~v6에서 로컬 검증 점수는 계속 개선됐지만(748.08 → 750.75 → 755.94), 실제 Dacon
+리더보드 점수는 반대로 계속 하락했다: **v3 882.11 → v4 871.32 → v5 876.93 →
+v6 871.37**. v4의 시즌 단위 expanding-window OOF 재설계(위 "v4" 절)가 이 역행의
+원인일 가능성을 조사했다.
+
+**로컬 A/B/C 실험 (2024 홀드아웃, 보정 OOF 메커니즘만 바꿔가며 비교)**:
+
+| 실험 | 방식 | 로컬 점수 | v5 기준(750.75) 대비 |
+|---|---|---|---|
+| 기준(v4~v6, main) | expanding-window OOF, season별 fold 전체 | 750.75 | — |
+| **A (채택)** | **KFold(shuffle=True, 5-fold) 복원 (pre-issue #4/v3 방식 그대로)** | **766.04** | **+15.29** |
+| B1 | expanding-window, season=2020 fold만 제외 | 757.06 | +6.31 |
+| B2 | expanding-window, season=2020+2021 fold 제외 | 733.29 | -17.46 (악화) |
+| C | expanding-window, fold train_size 비례 가중 isotonic | 749.33 | -1.42 |
+
+A(KFold 복원)가 로컬 최고점이며, v3의 원래 로컬 점수(766.04)와 정확히 일치한다 —
+같은 메커니즘을 재현했다는 뜻이다. 실제 리더보드에서도 KFold 기반이었던 v3가
+지금까지 최고 실측 점수(882.11)였으므로, 로컬·실제 데이터가 처음으로 같은 방향을
+가리켰다. 이 조사를 바탕으로 v7은 **보정용 OOF 생성 메커니즘만** KFold(shuffle=True,
+n_splits=5, random_state=42)로 되돌렸다 — `TK_LOOKUP_VAL`/`TK_LOOKUP_FULL`의 시즌
+분리(진짜 리크 방지 로직, "v3" 절 참고)와 `build_features()`, 블렌드 가중치/순서
+탐색 인프라는 전혀 건드리지 않았다. 재실행한 로컬 홀드아웃 점수는 **766.04**로
+실험 A를 그대로 재현했다.
+
+**주의 — 이 변경의 진짜 통과 기준은 로컬 점수가 아니다.** v4/v5/v6 모두 로컬은
+개선됐지만 실제 리더보드는 악화된 전례가 있다. 이번 로컬 재현(766.04)과 v3의
+과거 실측 최고점(882.11)이 같은 메커니즘이라는 사실은 강한 정황 증거이지만,
+**Dacon 재제출 실측 점수로 확인되기 전까지는 가설로만 취급한다.** v6의 NN(PR #7)과
+새로운 피처 아이디어(xCTRL류)는 원인 격리를 위해 이번 변경 범위에서 의도적으로
+제외했다 — 여러 변경을 동시에 묶으면 재제출 결과가 나와도 무엇 때문인지 구분할
+수 없기 때문이다.
+
 ## 실험 이력
 
 각 실험 단계는 `experiment/vN-설명` 브랜치에서 진행하고, PR로 `main`에 merge한다.
@@ -100,8 +135,9 @@ v3의 결론(트랙맨 lookup 피처가 실제로 유효한 신호)이 그대로
 | v1 | [`v1_lgb_isotonic.zip`](submissions/v1_lgb_isotonic.zip) | [`experiment/v1-lightgbm-isotonic`](../../pull/1) | LightGBM + 피처 엔지니어링 + isotonic 보정 | 692.66 → 722.50 | **848.64484** |
 | v2 | [`v2_lgb_cat_blend.zip`](submissions/v2_lgb_cat_blend.zip) | [`experiment/v2-lgbm-catboost-blend`](../../pull/2) | LightGBM+CatBoost 50:50 블렌드 + isotonic 보정 | 692.66 / 713.18 / 721.52 → **748.36** | **881.22099** (697/1127위) |
 | v3 | [`v3_lgb_cat_trackman.zip`](submissions/v3_lgb_cat_trackman.zip) | [`experiment/v3-trackman-history`](../../pull/3) | v2 + `trackman_history.csv` 카운트 상황별 리그 lookup 피처(구종/구속/무브먼트, 12개) + CatBoost `best_iteration` off-by-one 수정 | 720.40 / 724.12 / 740.81 → **766.04** | **882.108625189** |
-| v4 | [`v4_forward_oof.zip`](submissions/v4_forward_oof.zip) | [`experiment/v4-forward-oof-calibration`](../../pull/5) | isotonic 보정 OOF를 `KFold(shuffle=True)` → 시즌 단위 expanding-window로 재설계 ([이슈 #4](../../issues/4)) | 720.40 / 724.12 / 740.81 → **748.08** | 제출 대기 |
-| v5 | [`v5_blend_tune.zip`](submissions/v5_blend_tune.zip) | [`experiment/v5-blend-calib-tuning`](../../pull/6) | 블렌드 가중치(w_lgb=0.35)를 격자 탐색으로 튜닝 (보정 순서·트랙맨 매치업 키 확장도 실험했으나 기각 — 아래 참고) | 720.40 / 724.12 / — → **750.75** | 제출 대기 |
+| v4 | [`v4_forward_oof.zip`](submissions/v4_forward_oof.zip) | [`experiment/v4-forward-oof-calibration`](../../pull/5) | isotonic 보정 OOF를 `KFold(shuffle=True)` → 시즌 단위 expanding-window로 재설계 ([이슈 #4](../../issues/4)) | 720.40 / 724.12 / 740.81 → **748.08** | **871.3183926356** |
+| v5 | [`v5_blend_tune.zip`](submissions/v5_blend_tune.zip) | [`experiment/v5-blend-calib-tuning`](../../pull/6) | 블렌드 가중치(w_lgb=0.35)를 격자 탐색으로 튜닝 (보정 순서·트랙맨 매치업 키 확장도 실험했으나 기각 — 아래 참고) | 720.40 / 724.12 / — → **750.75** | **876.9277353124** |
+| v7 | [`v7_kfold_calib.zip`](submissions/v7_kfold_calib.zip) | `experiment/v7-kfold-calibration` | 보정용 OOF 생성을 expanding-window에서 KFold(shuffle=True, 5-fold)로 되돌림 (원인 조사·A/B/C 실험은 위 "v7" 절 참고, v6/NN은 이 변경에서 제외) | 720.40 / 724.12 / — → **766.04** | 제출 대기(재검증용) |
 
 > Dacon 제출 파일명은 30자 제한(`.zip` 포함)이 있어 `vN_<짧은태그>.zip` 형식을 쓴다.
 
