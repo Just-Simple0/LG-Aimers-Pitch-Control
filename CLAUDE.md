@@ -135,23 +135,28 @@ each notebook's intro cell for the exact `../` vs `./` convention).
    random_state=42) out-of-fold** pass (`kfold_oof()` — splits the already-engineered
    training rows into 5 random folds and, for each fold, trains fresh LightGBM/CatBoost
    models on the other 4 folds and predicts the held-out fold, returning the two models'
-   OOF predictions **separately**, unblended) to **grid-search the blend weight and
-   calibration order** (v5; previously a fixed 50/50 blend): for each candidate weight
-   in `W_GRID`, both "blend-then-calibrate" (blend first, fit one isotonic calibrator on
-   the blend — the original v3/v4 design) and "calibrate-then-blend" (fit one isotonic
-   calibrator per model, then blend the calibrated outputs) are scored against the 2024
-   holdout, and the best `(weight, order)` pair is kept — in practice
-   blend-then-calibrate has always won every round. Both models are
-   then refit on all seasons with `TK_LOOKUP_FULL` (fixed round counts from
-   validation), the OOF pass is repeated on the full 2019–2024 data to refit the
-   calibrator(s) at that same chosen weight/order, and everything is saved to
-   `../model/ensemble.pkl` via `joblib.dump` — both models, blend weight,
-   `calibration_mode` (`"blend_then_calibrate"` or `"calibrate_then_blend"`), the
-   calibrator(s) (`calibrator` for the blend-then-calibrate case, or
-   `calibrator_lgb`/`calibrator_cb` for calibrate-then-blend — the unused slot(s) are
-   `None`), feature list, `global_mean`, `tk_lookup` (= `TK_LOOKUP_FULL`).
-   `trackman_history.csv` is only read at training time; `tk_lookup` is baked into the
-   artifact so inference never needs the file.
+   OOF predictions **separately**, unblended).
+
+   **v10 replaced the W_GRID blend-weight/calibration-order grid search (v5–v9) with a
+   logistic-regression meta-learner (stacking)**: a plain `sklearn.linear_model.
+   LogisticRegression` is fit on `[lgb_oof, cb_oof] -> y_oof` (the same KFold OOF used
+   for calibration in v5–v9 — judged low-risk to reuse for a 2-feature linear
+   meta-learner, since it has essentially the capacity of a constrained weighted blend;
+   see the v10 experiment history in README.md for the full reasoning and the
+   scikit-learn `StackingClassifier` precedent this follows). Both the meta-learner's
+   raw `predict_proba` output and a version with one more isotonic calibrator fit on top
+   (mirroring v5–v9's blend-then-calibrate pattern) were tried against the 2024 holdout;
+   **raw won** (782.47 vs 770.21 isotonic-on-top, both vs the v8-li baseline of 774.07) —
+   the opposite of what was assumed going in, consistent with linear-stacking-sharpens-
+   probabilities research (see README.md's "v10" section). The chosen (raw, no
+   calibrator) design is refit on all seasons with `TK_LOOKUP_FULL` (fixed round counts
+   from validation) using the same KFold-OOF-then-fit procedure, and everything is saved
+   to `../model/ensemble.pkl` via `joblib.dump` — both base models, the fitted
+   `stack_model` (`LogisticRegression`), feature list, `global_mean`, `tk_lookup`
+   (= `TK_LOOKUP_FULL`). The old `blend_w_lgb`/`calibration_mode`/`calibrator`/
+   `calibrator_lgb`/`calibrator_cb` artifact keys are gone — replaced entirely by
+   `stack_model`. `trackman_history.csv` is only read at training time; `tk_lookup` is
+   baked into the artifact so inference never needs the file.
 
    **History of the calibration-OOF mechanism (issue #4 / PR #5 / v7):** v1–v3 used
    `KFold(shuffle=True)` for this OOF. PR #5 (issue #4, GPT Pro 4th-round review) pointed
@@ -179,12 +184,11 @@ each notebook's intro cell for the exact `../` vs `./` convention).
 2. **`notebooks/inference.ipynb`** — loads `../model/ensemble.pkl`, reads
    `../data/test.csv` + `../data/sample_submission.csv`, rebuilds the same engineered
    features via `build_features()` (using the artifact's `tk_lookup`), gets both models'
-   `predict_proba` output, then branches on `calibration_mode`: `calibrate_then_blend`
-   applies each model's own calibrator first and blends the calibrated outputs;
-   otherwise (`blend_then_calibrate`) it blends the raw outputs first and applies the
-   single calibrator to the blend. Merges predictions back onto `sample_submission`'s
-   `row_id` order (unmatched rows keep the placeholder value), and writes
-   `../output/submission.csv`.
+   `predict_proba` output, stacks them into a 2-column array `[p_lgb, p_cb]`, and calls
+   `stack_model.predict_proba(...)` (v10 — replaces the old blend-weight/calibration-mode
+   branch) to get the final probability directly, with no additional calibration step.
+   Merges predictions back onto `sample_submission`'s `row_id` order (unmatched rows keep
+   the placeholder value), and writes `../output/submission.csv`.
 
 Because feature engineering is plain Python (`build_features()`), not bundled inside a
 sklearn `Pipeline`, any change to it in the training notebook must be mirrored

@@ -147,21 +147,17 @@ def main():
     MODEL_PATH = os.path.join(MODEL_DIR, "ensemble.pkl")
     OUT_PATH = os.path.join(OUT_DIR, "submission.csv")
 
-    # ---- 모델 아티팩트 로드 (LightGBM + CatBoost 블렌드 + isotonic 보정기 + 피처 목록 + global_mean + tk_lookup) ----
+    # ---- 모델 아티팩트 로드 (LightGBM + CatBoost + 로지스틱 회귀 메타러너(스태킹) + 피처 목록 + global_mean + tk_lookup) ----
     print("Load model...")
     artifact = joblib.load(MODEL_PATH)
     lgbm_model = artifact["lgbm_model"]
     cb_model = artifact["catboost_model"]
-    blend_w_lgb = artifact["blend_w_lgb"]
-    calibration_mode = artifact["calibration_mode"]
-    calibrator = artifact["calibrator"]
-    calibrator_lgb = artifact["calibrator_lgb"]
-    calibrator_cb = artifact["calibrator_cb"]
+    stack_model = artifact["stack_model"]
     cat_cols = artifact["cat_cols"]
     all_features = artifact["all_features"]
     global_mean = artifact["global_mean"]
     tk_lookup = artifact["tk_lookup"]
-    print(f" OK. n_features={len(all_features)} calibration_mode={calibration_mode}")
+    print(f" OK. n_features={len(all_features)}")
 
     # ---- 테스트 데이터 로드 ----
     print("Load test data...")
@@ -181,19 +177,17 @@ def main():
         X_cb[c] = X_cb[c].astype(str)
     print(f" features={X.shape[1]}")
 
-    # ---- 예측 (LightGBM/CatBoost) + 블렌드/보정 ----
-    # calibration_mode == "calibrate_then_blend": 모델별로 먼저 isotonic 보정한 뒤 블렌드.
-    # 그 외("blend_then_calibrate"): 먼저 블렌드한 뒤 블렌드 전체에 isotonic 보정 1개 적용
-    # (학습 노트북 섹션 6에서 2024 홀드아웃 기준으로 데이터 기반으로 고른 조합).
+    # ---- 예측 (LightGBM/CatBoost) + 로지스틱 회귀 메타러너 스태킹 ----
+    # v10: 기존 "블렌드 가중치 격자탐색 + isotonic 보정"을 LightGBM/CatBoost 예측 2개를
+    # 입력으로 하는 로지스틱 회귀 메타러너로 교체했다(학습 노트북 섹션 6/7 참고).
+    # 2024 홀드아웃에서 메타러너의 raw predict_proba(770~780대)가 그 위에 isotonic을
+    # 한 번 더 씌운 경우보다 더 좋게 나와(782.47 vs 770.21) 추가 보정 없이 그대로 쓴다.
     print("Inference model...")
     if len(X):
         p_lgb = lgbm_model.predict_proba(X)[:, 1]
         p_cb = cb_model.predict_proba(X_cb)[:, 1]
-        if calibration_mode == "calibrate_then_blend":
-            preds = blend_w_lgb * calibrator_lgb.predict(p_lgb) + (1 - blend_w_lgb) * calibrator_cb.predict(p_cb)
-        else:
-            raw_preds = blend_w_lgb * p_lgb + (1 - blend_w_lgb) * p_cb
-            preds = calibrator.predict(raw_preds)
+        X_meta = np.column_stack([p_lgb, p_cb])
+        preds = stack_model.predict_proba(X_meta)[:, 1]
     else:
         preds = []
     print(f" preds={len(preds)}")
