@@ -29,13 +29,14 @@ Brier score를 직접 최소화하는 지표이므로 순위(ranking)뿐 아니�
 3. **LightGBM + CatBoost** 를 각각 학습
 4. **KFold(shuffle=True, 5-fold) out-of-fold** 예측(이미 만들어진 학습 피처
    전체를 5개 fold로 무작위 분할해, 각 fold를 나머지 4개 fold로 학습한 모델로
-   예측)으로 **블렌드 가중치와 보정 순서를 격자 탐색**한다 (v5부터, 기존 고정
-   50:50에서 변경) — "블렌드 후 보정"과 "모델별 보정 후 블렌드" 두 순서를
-   비교해 2024 홀드아웃 기준 더 나은 조합을 고른다. (이 OOF 메커니즘은 v4~v6
-   에서는 시즌 단위 expanding-window였다가 v7에서 KFold로 되돌렸다 — 아래
-   "v7" 절 참고)
-5. `model/ensemble.pkl` (LightGBM 모델 + CatBoost 모델 + 블렌드 비율 + 보정 모드 +
-   보정기(들) + 피처 목록 + global_mean + trackman lookup 테이블)로 저장 →
+   예측)을 만든다. (이 OOF 메커니즘은 v4~v6에서는 시즌 단위 expanding-window였다가
+   v7에서 KFold로 되돌렸다 — 아래 "v7" 절 참고)
+5. **로지스틱 회귀 메타러너(스태킹)** 로 두 모델을 결합한다(v10부터, v5~v9의
+   "블렌드 가중치 + 보정 순서 격자탐색"을 대체) — 위 OOF의 `[lgb_oof, cb_oof]`를
+   피처로 `LogisticRegression`을 학습하고, 그 raw `predict_proba` 출력을 그대로
+   쓴다(추가 isotonic 보정 없음 — 아래 "v10" 절 참고).
+6. `model/ensemble.pkl` (LightGBM 모델 + CatBoost 모델 + 로지스틱 회귀 메타러너
+   `stack_model` + 피처 목록 + global_mean + trackman lookup 테이블)로 저장 →
    `src/script.py` + `src/requirements.txt` 와 함께 제출용 zip으로 패키징
    (`submissions/`)
 
@@ -167,6 +168,53 @@ n_splits=5, random_state=42)로 되돌렸다 — `TK_LOOKUP_VAL`/`TK_LOOKUP_FULL
 전례가 있으므로(v7 절 참고), 이번 로컬 개선(+8.03)은 강한 정황 증거로만 받아들이고
 **Dacon 재제출 실측 점수로 확인되기 전까지는 머지하지 않는다.**
 
+## v10 — 로지스틱 회귀 메타러너 스태킹 (블렌드 가중치 격자탐색 대체)
+
+v5~v9까지 결합 단계는 "`W_GRID`(0.10~0.90, 17개 값) x 보정 순서(2개) = 34개 조합을
+2024 홀드아웃에서 직접 최댓값으로 고른다"는 방식이었다. 오늘 리서치(스태킹 안전성,
+scikit-learn `StackingClassifier` 문서 및 arXiv:2605.18696)를 바탕으로, 이 결합
+단계 자체를 **로지스틱 회귀 메타러너(스태킹)**로 교체하는 실험을 진행했다.
+
+**설계**: `kfold_oof()`가 만드는 `[lgb_oof, cb_oof] -> y_oof`(v5~v9의 isotonic
+보정에 쓰던 것과 동일한 KFold(shuffle=True, 5-fold) OOF)를 그대로 `sklearn.
+linear_model.LogisticRegression`의 학습 입력으로 재사용한다. **OOF 재사용 판단**:
+scikit-learn `StackingClassifier` 문서는 메타러너를 반드시 OOF(in-sample이 아닌)
+예측으로 학습해야 한다고 권고하는데, `kfold_oof()`는 정확히 그 조건을 만족한다.
+피처가 2개뿐인 로지스틱 회귀는 표현력이 낮아(사실상 비음수/합=1 제약이 없는 가중
+블렌드의 일반화판) 과적합 위험이 낮다고 판단해, calibration에 쓰는 OOF와 별도의
+중첩(nested) KFold를 두지 않았다 — GBM 등 고용량 메타러너였다면 이 판단은 달랐을
+것이다(오늘 리서치가 명시적으로 구분한 지점). 이는 v8-nn/season-workload에서
+문제가 됐던 "홀드아웃에서 직접 격자탐색 최댓값을 고르는" 패턴과는 다르다 — 로지스틱
+회귀 자체는 홀드아웃을 전혀 보지 않고 OOF에서 1회 fit되며, 홀드아웃은 평가 전용으로만
+쓰인다.
+
+**독립 진단 스크립트**(`docs/logistic_stack_diagnostic.py`, `main` eea05e5=v8-li
+기준 `train.ipynb` 섹션 1~6을 문자단위로 재현)로 2024 홀드아웃에서 3갈래를 비교했다:
+
+| 방식 | 로컬 점수 |
+|---|---|
+| 기존(main): W_GRID 격자탐색 + isotonic 보정 블렌드 (재현) | 774.07 |
+| 로지스틱 스태킹, raw(보정 없음) | **782.47** |
+| 로지스틱 스태킹 + isotonic 보정 1개 더 | 770.21 |
+
+**raw 로지스틱 스태킹이 +8.40으로 가장 좋았다** — li(+8.03)와 비슷한 크기의 뚜렷한
+양의 신호다. 흥미롭게도 **isotonic 보정을 한 번 더 씌우면 오히려 기존 기준(774.07)
+보다도 낮아졌다(-3.86)** — 애초에 "선형 스태킹은 베이스보다 더 날카로운 확률을
+내서 보정을 오히려 해칠 수 있다"(오늘 리서치, arXiv:2605.18696)는 가설을 검증하려고
+둘 다 실험했는데, 실제로 그 방향으로 나타난 것이다. 메타러너 계수는
+`coef_=[2.327, 2.272], intercept_=-2.313`로 극단적이지 않고 대칭에 가까웠다
+(둘 다 비슷한 가중치 — 기존 W_GRID 탐색이 고른 `w_lgb=0.45`와도 방향이 일치).
+
+**채택**: raw 로지스틱 스태킹(추가 보정 없음)을 `notebooks/train.ipynb` 섹션 6/7,
+`notebooks/inference.ipynb`, `src/script.py`에 반영했다. 아티팩트 스키마가
+바뀐다 — `blend_w_lgb`/`calibration_mode`/`calibrator`/`calibrator_lgb`/
+`calibrator_cb`가 `stack_model`(fitted `LogisticRegression`) 하나로 대체된다.
+
+**이 변경도 로컬 홀드아웃 점수만으로 최종 채택하지 않는다** — v4/v5/v6/v8-season의
+전례대로 로컬 개선이 실제 리더보드에서 반대로 나타난 사례가 이미 여러 번 있었다.
+`submissions/v10_logistic_stack.zip`을 빌드하고 Dacon에 재제출해 실측 점수로
+확인하기 전까지는 PR을 머지하지 않는다.
+
 ## 실험 이력
 
 각 실험 단계는 `experiment/vN-설명` 브랜치에서 진행하고, PR로 `main`에 merge한다.
@@ -182,6 +230,7 @@ n_splits=5, random_state=42)로 되돌렸다 — `TK_LOOKUP_VAL`/`TK_LOOKUP_FULL
 | v5 | [`v5_blend_tune.zip`](submissions/v5_blend_tune.zip) | [`experiment/v5-blend-calib-tuning`](../../pull/6) | 블렌드 가중치(w_lgb=0.35)를 격자 탐색으로 튜닝 (보정 순서·트랙맨 매치업 키 확장도 실험했으나 기각 — 아래 참고) | 720.40 / 724.12 / — → **750.75** | **876.9277353124** |
 | v7 | [`v7_kfold_calib.zip`](submissions/v7_kfold_calib.zip) | `experiment/v7-kfold-calibration` | 보정용 OOF 생성을 expanding-window에서 KFold(shuffle=True, 5-fold)로 되돌림 (원인 조사·A/B/C 실험은 위 "v7" 절 참고, v6/NN은 이 변경에서 제외) | 720.40 / 724.12 / — → **766.04** | 제출 대기(재검증용) |
 | v8-li | [`v8_li_leverage.zip`](submissions/v8_li_leverage.zip) | [`experiment/v8-li-leverage`](../../pull/9) | `main`(v7) 기준 `li`(leverage index) 파생 피처 3개 추가(`is_high_leverage`/`li_count_diff`/`li_late_close`, 위 "v8" 절 참고) | 720.59 / 740.89 / 766.04(li 없음) → **774.07**(+8.03) | 머지 보류(Dacon 재제출 확인 전) |
+| v10-stack | [`v10_logistic_stack.zip`](submissions/v10_logistic_stack.zip) | `experiment/v10-logistic-stacking` | `main`(v8-li) 기준, 결합 단계를 W_GRID 격자탐색+isotonic 보정에서 로지스틱 회귀 메타러너(스태킹)로 교체 — raw 출력 채택, isotonic 추가는 기각(위 "v10" 절 참고) | 774.07(기존 재현) / 770.21(스태킹+isotonic, 기각) → **782.47**(+8.40, raw 스태킹) | 머지 보류(Dacon 재제출 확인 전) |
 
 > Dacon 제출 파일명은 30자 제한(`.zip` 포함)이 있어 `vN_<짧은태그>.zip` 형식을 쓴다.
 
