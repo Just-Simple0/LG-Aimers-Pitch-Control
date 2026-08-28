@@ -1,0 +1,92 @@
+/Users/admin/Project/LG-Aimers-Claude/.venv311/lib/python3.11/site-packages/sklearn/linear_model/_linear_loss.py:203: RuntimeWarning: divide by zero encountered in matmul
+  raw_prediction = X @ weights + intercept
+/Users/admin/Project/LG-Aimers-Claude/.venv311/lib/python3.11/site-packages/sklearn/linear_model/_linear_loss.py:203: RuntimeWarning: overflow encountered in matmul
+  raw_prediction = X @ weights + intercept
+/Users/admin/Project/LG-Aimers-Claude/.venv311/lib/python3.11/site-packages/sklearn/linear_model/_linear_loss.py:203: RuntimeWarning: invalid value encountered in matmul
+  raw_prediction = X @ weights + intercept
+/Users/admin/Project/LG-Aimers-Claude/.venv311/lib/python3.11/site-packages/sklearn/utils/extmath.py:227: RuntimeWarning: divide by zero encountered in matmul
+  ret = a @ b
+/Users/admin/Project/LG-Aimers-Claude/.venv311/lib/python3.11/site-packages/sklearn/utils/extmath.py:227: RuntimeWarning: overflow encountered in matmul
+  ret = a @ b
+/Users/admin/Project/LG-Aimers-Claude/.venv311/lib/python3.11/site-packages/sklearn/utils/extmath.py:227: RuntimeWarning: invalid value encountered in matmul
+  ret = a @ b
+/Users/admin/Project/LG-Aimers-Claude/.venv311/lib/python3.11/site-packages/sklearn/utils/extmath.py:227: RuntimeWarning: divide by zero encountered in matmul
+  ret = a @ b
+/Users/admin/Project/LG-Aimers-Claude/.venv311/lib/python3.11/site-packages/sklearn/utils/extmath.py:227: RuntimeWarning: overflow encountered in matmul
+  ret = a @ b
+/Users/admin/Project/LG-Aimers-Claude/.venv311/lib/python3.11/site-packages/sklearn/utils/extmath.py:227: RuntimeWarning: invalid value encountered in matmul
+  ret = a @ b
+/Users/admin/Project/LG-Aimers-Claude/.venv311/lib/python3.11/site-packages/sklearn/linear_model/_linear_loss.py:203: RuntimeWarning: divide by zero encountered in matmul
+  raw_prediction = X @ weights + intercept
+/Users/admin/Project/LG-Aimers-Claude/.venv311/lib/python3.11/site-packages/sklearn/linear_model/_linear_loss.py:203: RuntimeWarning: overflow encountered in matmul
+  raw_prediction = X @ weights + intercept
+/Users/admin/Project/LG-Aimers-Claude/.venv311/lib/python3.11/site-packages/sklearn/linear_model/_linear_loss.py:203: RuntimeWarning: invalid value encountered in matmul
+  raw_prediction = X @ weights + intercept
+/Users/admin/Project/LG-Aimers-Claude/.venv311/lib/python3.11/site-packages/sklearn/utils/extmath.py:227: RuntimeWarning: divide by zero encountered in matmul
+  ret = a @ b
+/Users/admin/Project/LG-Aimers-Claude/.venv311/lib/python3.11/site-packages/sklearn/utils/extmath.py:227: RuntimeWarning: overflow encountered in matmul
+  ret = a @ b
+/Users/admin/Project/LG-Aimers-Claude/.venv311/lib/python3.11/site-packages/sklearn/utils/extmath.py:227: RuntimeWarning: invalid value encountered in matmul
+  ret = a @ b
+/Users/admin/Project/LG-Aimers-Claude/.venv311/lib/python3.11/site-packages/sklearn/utils/extmath.py:227: RuntimeWarning: divide by zero encountered in matmul
+  ret = a @ b
+/Users/admin/Project/LG-Aimers-Claude/.venv311/lib/python3.11/site-packages/sklearn/utils/extmath.py:227: RuntimeWarning: overflow encountered in matmul
+  ret = a @ b
+/Users/admin/Project/LG-Aimers-Claude/.venv311/lib/python3.11/site-packages/sklearn/utils/extmath.py:227: RuntimeWarning: invalid value encountered in matmul
+  ret = a @ b
+======================================================================
+v14-season-decomposition 독립 진단 (main 440744f=v10 로지스틱스태킹 기준)
+======================================================================
+train: (1475092, 48)  GLOBAL_MEAN_VAL=0.531582
+
+기본 피처 엔지니어링 (WITHOUT)...
+Season Decomposition 피처 생성 중 (WITH)...
+  완료 :: 0.5s | 추가 피처: 16개
+
+============================================================
+실험: WITHOUT (main 440744f 재현)  (피처 수: 85)
+============================================================
+  LGB best_iteration=164 :: 17.5s
+  CB  best_iteration=436 :: 88.5s
+  LGB solo: 720.59  CB solo: 740.89
+  KFold OOF 생성 중...
+    KFold 1/5 :: 68.2s
+    KFold 2/5 :: 66.6s
+    KFold 3/5 :: 68.0s
+    KFold 4/5 :: 67.9s
+    KFold 5/5 :: 68.9s
+
+  [결과] WITHOUT (main 440744f 재현)
+    (A) 홀드아웃: 782.47
+    (B) OOF: 1975.62
+    소요: 7.4분
+
+============================================================
+실험: WITH (Season Decomposition 추가)  (피처 수: 101)
+============================================================
+  LGB best_iteration=172 :: 9.8s
+  CB  best_iteration=398 :: 86.3s
+  LGB solo: 805.83  CB solo: 833.82
+  KFold OOF 생성 중...
+    KFold 1/5 :: 64.9s
+    KFold 2/5 :: 67.2s
+    KFold 3/5 :: 67.2s
+    KFold 4/5 :: 68.0s
+    KFold 5/5 :: 66.6s
+
+  [결과] WITH (Season Decomposition 추가)
+    (A) 홀드아웃: 856.56
+    (B) OOF: 2000.23
+    소요: 7.2분
+
+======================================================================
+최종 결과 요약
+======================================================================
+항목                      WITHOUT       WITH       diff
+(A) 홀드아웃                 782.47     856.56     +74.10
+(B) OOF                 1975.62    2000.23     +24.61
+(main 확정 재현 기준: 782.47)
+
+판정(diff_B=+24.61, 기준 >0.5): KEEP
+======================================================================
+결과 저장: docs/season_decomp_results.csv

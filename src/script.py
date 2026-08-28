@@ -8,6 +8,114 @@ import pandas as pd
 ID_COL = "row_id"
 TARGET_COL = "control_success"
 CAT_COLS = ["top_bottom", "game_type", "base_state"]
+SEASON_ALPHA = 50.0
+ENTITY_SPECS = {
+    "pitcher": ("pitcher_id", "asof_pitcher_n", "asof_pitcher_success_rate"),
+    "batter": ("batter_id", "asof_batter_n", "asof_batter_success_rate"),
+}
+
+
+# =======================
+# Season Decomposition 인코더 (v14, 학습 노트북 섹션 3.6과 문자 그대로 동일해야 함)
+# =======================
+
+class SeasonDecompositionEncoder:
+    """과거 시즌 동결 이력을 기반으로 행 단위 당해 시즌 증거를 복원하는 인코더.
+
+    build_features()와 마찬가지로 notebooks/inference.ipynb, src/script.py에도
+    문자 그대로 존재해야 한다 — to_dict()/from_dict()로 model/ensemble.pkl에
+    순수 딕셔너리로 직렬화된다(커스텀 클래스를 pickle로 직접 저장하지 않음).
+    """
+
+    def __init__(self, entities=("pitcher", "batter"), alpha=SEASON_ALPHA, prior=None, history_tables=None):
+        self.entities = list(entities)
+        self.alpha = float(alpha)
+        self.prior = prior
+        self.history_tables = history_tables or {}
+
+    def fit(self, df, target):
+        values = np.asarray(target, dtype=float).reshape(-1)
+        self.prior = float(values.mean())
+        self.history_tables = {}
+        for entity in self.entities:
+            id_col, _, _ = ENTITY_SPECS[entity]
+            working = pd.DataFrame({
+                id_col: df[id_col].to_numpy(copy=False),
+                "__target": values,
+            })
+            table = (
+                working.dropna(subset=[id_col])
+                .groupby(id_col, sort=False)["__target"]
+                .agg(history_success="sum", history_n="count")
+            )
+            self.history_tables[entity] = table
+        return self
+
+    def to_dict(self):
+        return {
+            "entities": self.entities,
+            "alpha": self.alpha,
+            "prior": self.prior,
+            "history_tables": self.history_tables,
+        }
+
+    @classmethod
+    def from_dict(cls, data):
+        return cls(
+            entities=data["entities"],
+            alpha=data["alpha"],
+            prior=data["prior"],
+            history_tables=data["history_tables"],
+        )
+
+    def transform(self, df):
+        if self.prior is None:
+            raise RuntimeError("Encoder must be fitted before transform")
+
+        derived = {}
+        for entity in self.entities:
+            id_col, count_col, rate_col = ENTITY_SPECS[entity]
+            table = self.history_tables[entity]
+
+            h_n_series = df[id_col].map(table["history_n"])
+            h_s_series = df[id_col].map(table["history_success"])
+            history_n = h_n_series.fillna(0.0).to_numpy(dtype=float)
+            history_success = h_s_series.fillna(0.0).to_numpy(dtype=float)
+
+            history_rate = np.divide(
+                history_success, history_n,
+                out=np.full(len(df), self.prior, dtype=float),
+                where=history_n > 0.0,
+            )
+
+            raw_n = pd.to_numeric(df[count_col], errors="coerce").fillna(0.0).to_numpy(dtype=float)
+            cumulative_n = np.clip(np.rint(raw_n), 0.0, None)
+
+            raw_rate = pd.to_numeric(df[rate_col], errors="coerce").fillna(self.prior).to_numpy(dtype=float)
+            raw_rate = np.clip(raw_rate, 0.0, 1.0)
+            cumulative_success = np.rint(cumulative_n * raw_rate)
+
+            # history_n보다 cumulative_n이 작으면(신규 선수/이전 시즌 이력이 현재보다 큰 경우) clip
+            history_n_adj = np.minimum(history_n, cumulative_n)
+            history_success_adj = np.minimum(history_success, cumulative_success)
+
+            current_n = np.maximum(0.0, cumulative_n - history_n_adj)
+            current_success = np.clip(cumulative_success - history_success_adj, 0.0, current_n)
+
+            current_posterior = (current_success + self.alpha * history_rate) / (current_n + self.alpha)
+            current_history_gap = current_posterior - history_rate
+
+            prefix = f"season_{entity}_"
+            derived[prefix + "history_n"] = history_n
+            derived[prefix + "history_rate"] = history_rate
+            derived[prefix + "history_confidence"] = history_n / (history_n + self.alpha)
+            derived[prefix + "current_n"] = current_n
+            derived[prefix + "current_posterior"] = current_posterior
+            derived[prefix + "current_history_gap"] = current_history_gap
+            derived[prefix + "current_confidence"] = current_n / (current_n + self.alpha)
+            derived[prefix + "current_cold_start"] = (current_n == 0.0).astype(np.int8)
+
+        return pd.DataFrame(derived, index=df.index)
 
 
 # =======================
@@ -147,7 +255,7 @@ def main():
     MODEL_PATH = os.path.join(MODEL_DIR, "ensemble.pkl")
     OUT_PATH = os.path.join(OUT_DIR, "submission.csv")
 
-    # ---- 모델 아티팩트 로드 (LightGBM + CatBoost + 로지스틱 회귀 메타러너(스태킹) + 피처 목록 + global_mean + tk_lookup) ----
+    # ---- 모델 아티팩트 로드 (LightGBM + CatBoost + 로지스틱 회귀 메타러너(스태킹) + 피처 목록 + global_mean + tk_lookup + season_encoder) ----
     print("Load model...")
     artifact = joblib.load(MODEL_PATH)
     lgbm_model = artifact["lgbm_model"]
@@ -157,6 +265,7 @@ def main():
     all_features = artifact["all_features"]
     global_mean = artifact["global_mean"]
     tk_lookup = artifact["tk_lookup"]
+    season_encoder = SeasonDecompositionEncoder.from_dict(artifact["season_encoder_data"])
     print(f" OK. n_features={len(all_features)}")
 
     # ---- 테스트 데이터 로드 ----
@@ -169,6 +278,11 @@ def main():
     print("Build features...")
     ids = test[ID_COL].tolist()
     X = build_features(test, global_mean, tk_lookup)
+    # v14: Season Decomposition 피처(16개)를 별도 단계로 이어붙인다 — build_features()
+    # 자체는 학습 노트북과 문자 그대로 동일하게 유지(시그니처 불변). season_encoder는
+    # 학습 시 2019~2024 전체로 fit해 아티팩트에 저장된 고정 인코더 하나뿐이라, 학습
+    # 노트북 섹션 3.6의 시즌별 strictly-이전 컷오프 반복은 여기서는 필요 없다.
+    X = pd.concat([X, season_encoder.transform(test)], axis=1)
     X = X[all_features]
     for c in cat_cols:
         X[c] = X[c].astype("category")
