@@ -215,6 +215,63 @@ scikit-learn `StackingClassifier` 문서는 메타러너를 반드시 OOF(in-sam
 `submissions/v10_logistic_stack.zip`을 빌드하고 Dacon에 재제출해 실측 점수로
 확인하기 전까지는 PR을 머지하지 않는다.
 
+## v14 — Season Decomposition (별도 프로젝트에서 이식)
+
+별도 저장소(`LG-Aimers-New`, Google Antigravity 에이전트가 이 프로젝트의 주간 API
+사용량 한도 동안 독립적으로 자율 실험 — 이 저장소와 동일한 v10 로지스틱 스태킹
+계보에서 분기)에서 검증되고 **Dacon 실측 976.5066998354**로 확인된 피처를 이
+저장소의 파이프라인(li 피처 + 로지스틱 스태킹 포함)에 이식했다.
+
+**배경**: `asof_pitcher_success_rate`/`asof_batter_success_rate`는 커리어 전체
+누적치라 당해 시즌의 폼 변화(breakout/slump)와 커리어 평균이 혼합돼 있다.
+`SeasonDecompositionEncoder`는 과거 시즌에서 동결한 누적치(`history_n`/
+`history_rate`)를 기준으로 현재 행의 누적치에서 차감해 당해 시즌 투구 수
+(`current_n`)와 성공 수를 복원하고, 베이지안 수축(`alpha=50`)으로 당해 시즌
+사후확률(`current_posterior`)·커리어 대비 폼 괴리도(`current_history_gap`) 등
+엔티티(투수/타자)당 8개, 총 16개 피처를 만든다.
+
+**시간 누수 방지**: 학습 데이터 내부에서는 각 시즌 `S`마다 strictly 이전 시즌
+(`< S`)으로만 인코더를 `fit`한다(`make_temporal_season_features` — 2019는 과거
+시즌이 없어 빈 history로 처리). 검증(2024 홀드아웃)에는 2019~2023 전체로 fit한
+인코더를, 최종 제출 모델에는 2019~2024 전체로 fit한 인코더를 각각 적용한다 —
+`TK_LOOKUP_VAL`/`TK_LOOKUP_FULL`과 동일한 season-split 원칙이다. `build_features()`
+자체의 시그니처/본문은 바꾸지 않았다 — season decomposition은 그 출력에 별도로
+이어붙이는 독립된 단계이고(학습 노트북 섹션 3.6), `SeasonDecompositionEncoder`
+클래스만 `build_features()`와 마찬가지로 `notebooks/train.ipynb`,
+`notebooks/inference.ipynb`, `src/script.py` 세 곳에 문자 그대로 존재한다.
+`make_temporal_season_features()`는 학습 전용이라 추론에는 필요 없다 — 추론은
+아티팩트에 저장된(`to_dict()`/`from_dict()`) 고정 인코더 하나로 `.transform()`
+한 번이면 충분하다.
+
+**독립 진단**(`docs/season_decomp_diagnostic.py`, `main` 440744f 기준
+`train.ipynb` 섹션 1~6을 문자단위로 재현): 이 저장소 파이프라인(WITHOUT, 85피처,
+로지스틱 스태킹 raw)의 재현치가 **782.47로 실측 확정치와 정확히 일치**해 스크립트
+정확성을 확인했고, Season Decomposition 추가(WITH, 101피처)는
+
+| 지표 | WITHOUT | WITH | diff |
+|---|---|---|---|
+| (A) 2024 홀드아웃 | 782.47 | 856.56 | **+74.10** |
+| (B) OOF 독립 게이트 | 1975.62 | 2000.23 | **+24.61** |
+
+로 두 게이트 모두 이 프로젝트 역대 최대폭 양의 신호를 보였다(li +8.03/스태킹
++8.40의 약 9배). `LG-Aimers-New` 자체 실험(홀드아웃 +62.01/OOF +29.32, Dacon
+실측 976.51)과 방향·크기가 일관된다. `notebooks/train.ipynb`를 실제로 전체
+재학습(섹션 7)해 아티팩트를 만든 값도 856.56으로 진단 스크립트와 정확히 일치했다
+(raw 로지스틱 스태킹 856.56 vs 추가 isotonic 보정 848.54 — v10과 동일하게 raw가
+더 좋아 추가 보정 없이 그대로 채택). `submissions/v14_season_decomp.zip`을 빌드해
+독립 임시 디렉토리에서 5행 스모크 테스트와 245,789행 스트레스 테스트(1.8초, 10분
+예산 대비 압도적 여유)를 모두 통과했다.
+
+**채택**: `notebooks/train.ipynb` 섹션 3.6/7, `notebooks/inference.ipynb`,
+`src/script.py`에 반영했다. 아티팩트 스키마가 바뀐다 — `season_encoder_data`
+(`SeasonDecompositionEncoder.to_dict()`) 키가 새로 추가된다.
+
+**Dacon 재제출 실측: 977.2715605709** — v10(904.9288858132) 대비 **+72.34**,
+`LG-Aimers-New` 자체 실측(976.51)과도 +0.77로 방향·크기 모두 일치한다. 이 저장소
+로컬 예측(홀드아웃 +74.10/OOF +24.61)과 실측 개선폭(+72.34)이 거의 완전히
+정합했다 — li/v10-stacking에 이어 세 번째로 확인된 "로컬 dual-gate 신호가 실측과
+일치하는" 패턴이며, 이 프로젝트 역대 최고 실측 점수다. 실측 확인 후 `main`에 merge.
+
 ## 실험 이력
 
 각 실험 단계는 `experiment/vN-설명` 브랜치에서 진행하고, PR로 `main`에 merge한다.
@@ -229,8 +286,9 @@ scikit-learn `StackingClassifier` 문서는 메타러너를 반드시 OOF(in-sam
 | v4 | [`v4_forward_oof.zip`](submissions/v4_forward_oof.zip) | [`experiment/v4-forward-oof-calibration`](../../pull/5) | isotonic 보정 OOF를 `KFold(shuffle=True)` → 시즌 단위 expanding-window로 재설계 ([이슈 #4](../../issues/4)) | 720.40 / 724.12 / 740.81 → **748.08** | **871.3183926356** |
 | v5 | [`v5_blend_tune.zip`](submissions/v5_blend_tune.zip) | [`experiment/v5-blend-calib-tuning`](../../pull/6) | 블렌드 가중치(w_lgb=0.35)를 격자 탐색으로 튜닝 (보정 순서·트랙맨 매치업 키 확장도 실험했으나 기각 — 아래 참고) | 720.40 / 724.12 / — → **750.75** | **876.9277353124** |
 | v7 | [`v7_kfold_calib.zip`](submissions/v7_kfold_calib.zip) | `experiment/v7-kfold-calibration` | 보정용 OOF 생성을 expanding-window에서 KFold(shuffle=True, 5-fold)로 되돌림 (원인 조사·A/B/C 실험은 위 "v7" 절 참고, v6/NN은 이 변경에서 제외) | 720.40 / 724.12 / — → **766.04** | 제출 대기(재검증용) |
-| v8-li | [`v8_li_leverage.zip`](submissions/v8_li_leverage.zip) | [`experiment/v8-li-leverage`](../../pull/9) | `main`(v7) 기준 `li`(leverage index) 파생 피처 3개 추가(`is_high_leverage`/`li_count_diff`/`li_late_close`, 위 "v8" 절 참고) | 720.59 / 740.89 / 766.04(li 없음) → **774.07**(+8.03) | 머지 보류(Dacon 재제출 확인 전) |
-| v10-stack | [`v10_logistic_stack.zip`](submissions/v10_logistic_stack.zip) | `experiment/v10-logistic-stacking` | `main`(v8-li) 기준, 결합 단계를 W_GRID 격자탐색+isotonic 보정에서 로지스틱 회귀 메타러너(스태킹)로 교체 — raw 출력 채택, isotonic 추가는 기각(위 "v10" 절 참고) | 774.07(기존 재현) / 770.21(스태킹+isotonic, 기각) → **782.47**(+8.40, raw 스태킹) | 머지 보류(Dacon 재제출 확인 전) |
+| v8-li | [`v8_li_leverage.zip`](submissions/v8_li_leverage.zip) | [`experiment/v8-li-leverage`](../../pull/9) | `main`(v7) 기준 `li`(leverage index) 파생 피처 3개 추가(`is_high_leverage`/`li_count_diff`/`li_late_close`, 위 "v8" 절 참고) | 720.59 / 740.89 / 766.04(li 없음) → **774.07**(+8.03) | **895.4429039277** |
+| v10-stack | [`v10_logistic_stack.zip`](submissions/v10_logistic_stack.zip) | `experiment/v10-logistic-stacking` | `main`(v8-li) 기준, 결합 단계를 W_GRID 격자탐색+isotonic 보정에서 로지스틱 회귀 메타러너(스태킹)로 교체 — raw 출력 채택, isotonic 추가는 기각(위 "v10" 절 참고) | 774.07(기존 재현) / 770.21(스태킹+isotonic, 기각) → **782.47**(+8.40, raw 스태킹) | **904.9288858132** |
+| v14-season-decomp | [`v14_season_decomp.zip`](submissions/v14_season_decomp.zip) | [`experiment/v14-season-decomposition`](../../pull/13) | 별도 프로젝트(`LG-Aimers-New`, Dacon 실측 976.51로 이미 확인됨)에서 검증된 Season Decomposition 당해 시즌 폼 분해 피처(16개) 이식 — 위 "v14" 절 참고 | 782.47(기존 재현) → **856.56**(+74.10, raw 스태킹) / OOF 1975.62→**2000.23**(+24.61) | **977.2715605709** |
 
 > Dacon 제출 파일명은 30자 제한(`.zip` 포함)이 있어 `vN_<짧은태그>.zip` 형식을 쓴다.
 
