@@ -1,0 +1,2 @@
+/Users/admin/Project/LG-Aimers-Claude/.venv311/lib/python3.11/site-packages/sklearn/linear_model/_linear_loss.py:203: RuntimeWarning: divide by zero encountered in matmul
+  raw_prediction = X @ weights + intercept
