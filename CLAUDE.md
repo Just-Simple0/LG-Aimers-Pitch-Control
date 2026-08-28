@@ -181,14 +181,44 @@ each notebook's intro cell for the exact `../` vs `./` convention).
    minor OOF circularity v1–v3 always had, on the strength of v3's real-world track
    record — see README.md's "v7" section for the full experiment table and caveats
    (local score is not this change's real acceptance bar; a fresh Dacon resubmission is).
+
+   **v14 added a Season Decomposition step, ported from a sister project**
+   (`LG-Aimers-New`, an independent repo that forked from this project's own v10
+   lineage and was run autonomously by a Google Antigravity agent during a period this
+   session was rate-limited; its own real Dacon-confirmed champion there was 976.51).
+   `SeasonDecompositionEncoder` freezes each pitcher's/batter's cumulative
+   `asof_pitcher_n`/`asof_pitcher_success_rate` (etc.) as of the end of the *prior*
+   season, then subtracts that frozen history from the row's own career-cumulative
+   value to recover this-season-only evidence, Bayesian-shrunk (`alpha=50`) into 8
+   features per entity (pitcher/batter) — 16 new features total. Leak-safety mirrors
+   the `TK_LOOKUP_VAL`/`TK_LOOKUP_FULL` season-split above: inside training,
+   `make_temporal_season_features()` fits a fresh encoder per season `S` using
+   strictly `season < S` data only; the season-2024 holdout validation uses one
+   encoder fit on 2019–2023; the final artifact uses one encoder fit on all
+   2019–2024, serialized via `to_dict()`/`from_dict()` (plain dict of floats + small
+   pandas history tables, not a pickled custom class) into a new `season_encoder_data`
+   artifact key. `build_features()`'s signature/body is unchanged — season
+   decomposition features are concatenated onto its output as a separate step, since
+   training needs per-row-subset differing encoders (impossible to express as a single
+   `build_features(df, ..., season_encoder)` call) while inference only ever needs one
+   fixed encoder. The `SeasonDecompositionEncoder` class itself follows the same
+   "must be character-for-character identical" rule as `build_features()`, across
+   `train.ipynb`/`inference.ipynb`/`script.py`. An independent diagnostic script
+   reproduced this project's own pipeline exactly (782.47 baseline, matching the real
+   v10 score) before confirming the local signal (2024 holdout +74.10, OOF independent
+   gate +24.61 — the largest of any feature in this project's history), and the real
+   Dacon resubmission confirmed **977.2715605709** (+72.34 over v10's 904.93,
+   PR #13) — this project's current best score.
 2. **`notebooks/inference.ipynb`** — loads `../model/ensemble.pkl`, reads
    `../data/test.csv` + `../data/sample_submission.csv`, rebuilds the same engineered
-   features via `build_features()` (using the artifact's `tk_lookup`), gets both models'
-   `predict_proba` output, stacks them into a 2-column array `[p_lgb, p_cb]`, and calls
-   `stack_model.predict_proba(...)` (v10 — replaces the old blend-weight/calibration-mode
-   branch) to get the final probability directly, with no additional calibration step.
-   Merges predictions back onto `sample_submission`'s `row_id` order (unmatched rows keep
-   the placeholder value), and writes `../output/submission.csv`.
+   features via `build_features()` (using the artifact's `tk_lookup`) plus the Season
+   Decomposition features via the artifact's `season_encoder` (v14, see above), gets
+   both models' `predict_proba` output, stacks them into a 2-column array
+   `[p_lgb, p_cb]`, and calls `stack_model.predict_proba(...)` (v10 — replaces the old
+   blend-weight/calibration-mode branch) to get the final probability directly, with no
+   additional calibration step. Merges predictions back onto `sample_submission`'s
+   `row_id` order (unmatched rows keep the placeholder value), and writes
+   `../output/submission.csv`.
 
 Because feature engineering is plain Python (`build_features()`), not bundled inside a
 sklearn `Pipeline`, any change to it in the training notebook must be mirrored
