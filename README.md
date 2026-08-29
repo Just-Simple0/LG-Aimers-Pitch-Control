@@ -317,7 +317,7 @@ PR을 머지하지 않는다.
 | v8-li | [`v8_li_leverage.zip`](submissions/v8_li_leverage.zip) | [`experiment/v8-li-leverage`](../../pull/9) | `main`(v7) 기준 `li`(leverage index) 파생 피처 3개 추가(`is_high_leverage`/`li_count_diff`/`li_late_close`, 위 "v8" 절 참고) | 720.59 / 740.89 / 766.04(li 없음) → **774.07**(+8.03) | **895.4429039277** |
 | v10-stack | [`v10_logistic_stack.zip`](submissions/v10_logistic_stack.zip) | `experiment/v10-logistic-stacking` | `main`(v8-li) 기준, 결합 단계를 W_GRID 격자탐색+isotonic 보정에서 로지스틱 회귀 메타러너(스태킹)로 교체 — raw 출력 채택, isotonic 추가는 기각(위 "v10" 절 참고) | 774.07(기존 재현) / 770.21(스태킹+isotonic, 기각) → **782.47**(+8.40, raw 스태킹) | **904.9288858132** |
 | v14-season-decomp | [`v14_season_decomp.zip`](submissions/v14_season_decomp.zip) | [`experiment/v14-season-decomposition`](../../pull/13) | 별도 프로젝트(`LG-Aimers-New`, Dacon 실측 976.51로 이미 확인됨)에서 검증된 Season Decomposition 당해 시즌 폼 분해 피처(16개) 이식 — 위 "v14" 절 참고 | 782.47(기존 재현) → **856.56**(+74.10, raw 스태킹) / OOF 1975.62→**2000.23**(+24.61) | **977.2715605709** |
-| v15-10fold-stacking | [`v15_10fold_stacking.zip`](submissions/v15_10fold_stacking.zip) | `experiment/v15-10fold-stacking` | 별도 프로젝트(`LG-Aimers-New` v50)의 `kfold_oof()` n_splits 5→10 이식 — 위 "v15" 절 참고 | 856.56(기존) → **856.42**(-0.14, 사실상 평평) / OOF 2000.23→**2006.13**(+5.90) | 머지 보류(Dacon 재제출 확인 전) |
+| v15-10fold-stacking | [`v15_10fold_stacking.zip`](submissions/v15_10fold_stacking.zip) | `experiment/v15-10fold-stacking` | 별도 프로젝트(`LG-Aimers-New` v50)의 `kfold_oof()` n_splits 5→10 이식 — 위 "v15" 절 참고 | 856.56(기존) → **856.42**(-0.14, 사실상 평평) / OOF 2000.23→**2006.13**(+5.90) | **977.491694618** (+0.22, 사실상 flat) |
 
 > Dacon 제출 파일명은 30자 제한(`.zip` 포함)이 있어 `vN_<짧은태그>.zip` 형식을 쓴다.
 
