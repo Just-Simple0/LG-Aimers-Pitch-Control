@@ -272,6 +272,34 @@ scikit-learn `StackingClassifier` 문서는 메타러너를 반드시 OOF(in-sam
 정합했다 — li/v10-stacking에 이어 세 번째로 확인된 "로컬 dual-gate 신호가 실측과
 일치하는" 패턴이며, 이 프로젝트 역대 최고 실측 점수다. 실측 확인 후 `main`에 merge.
 
+## v15 — kfold_oof() n_splits 5 → 10
+
+별도 프로젝트(`LG-Aimers-New`)의 `v50-safe-10fold-stacking` 아이디어를 이 저장소
+v14 기준으로 격리 검증했다(`docs/tenfold_stacking_diagnostic.py`, main 95bf7cb 기준
+섹션 1~7을 문자단위로 재현). `kfold_oof()`의 `n_splits` 기본값만 5→10으로 바꾸고
+다른 건 건드리지 않았다.
+
+| 지표 | 5-fold(기존) | 10-fold | diff |
+|---|---|---|---|
+| (A) 2024 홀드아웃 | 856.56 | 856.42 | -0.14 |
+| (B) OOF 독립 게이트 | 2000.23 | 2006.13 | **+5.90** |
+
+홀드아웃은 사실상 평평하다(노이즈 수준). OOF만 뚜렷한 양의 신호(+5.90)를 내는
+비대칭 패턴인데, `LG-Aimers-New`의 독립 실험(홀드아웃 +3.23/OOF +6.37, 방향 동일)과
+정합해 채택했다. `notebooks/train.ipynb`를 전체 재학습해 얻은 실제 아티팩트 값도
+856.42로 진단 스크립트와 정확히 일치했다.
+
+**제출 전 가드레일 신설**(`docs/pre_submit_guardrail.py`, 별도 프로젝트의
+`submission_guardrails.py` 이식, 임계값은 이 저장소 v14 아티팩트 실측치로 재산정):
+메타러너 계수 균형·245,789행 예측 분포·dual-gate 3종을 실제 제출 전에 검사한다.
+`LG-Aimers-New`의 동일 10-fold 실험이 예측 최솟값(0.311)으로 자기 가드레일에
+걸려 제출이 자동 차단된 전례가 있어 이 저장소 아티팩트도 검사했다 — **결과:
+min=0.3253, max=0.7539로 v14와 거의 동일해 전부 통과**, 붕괴 없음을 확인했다.
+
+`submissions/v15_10fold_stacking.zip`(23자) 빌드 후 5행 스모크 테스트 통과.
+**로컬 신호만으로 최종 채택하지 않는다** — Dacon 재제출 실측 점수 확인 전까지는
+PR을 머지하지 않는다.
+
 ## 실험 이력
 
 각 실험 단계는 `experiment/vN-설명` 브랜치에서 진행하고, PR로 `main`에 merge한다.
@@ -289,6 +317,7 @@ scikit-learn `StackingClassifier` 문서는 메타러너를 반드시 OOF(in-sam
 | v8-li | [`v8_li_leverage.zip`](submissions/v8_li_leverage.zip) | [`experiment/v8-li-leverage`](../../pull/9) | `main`(v7) 기준 `li`(leverage index) 파생 피처 3개 추가(`is_high_leverage`/`li_count_diff`/`li_late_close`, 위 "v8" 절 참고) | 720.59 / 740.89 / 766.04(li 없음) → **774.07**(+8.03) | **895.4429039277** |
 | v10-stack | [`v10_logistic_stack.zip`](submissions/v10_logistic_stack.zip) | `experiment/v10-logistic-stacking` | `main`(v8-li) 기준, 결합 단계를 W_GRID 격자탐색+isotonic 보정에서 로지스틱 회귀 메타러너(스태킹)로 교체 — raw 출력 채택, isotonic 추가는 기각(위 "v10" 절 참고) | 774.07(기존 재현) / 770.21(스태킹+isotonic, 기각) → **782.47**(+8.40, raw 스태킹) | **904.9288858132** |
 | v14-season-decomp | [`v14_season_decomp.zip`](submissions/v14_season_decomp.zip) | [`experiment/v14-season-decomposition`](../../pull/13) | 별도 프로젝트(`LG-Aimers-New`, Dacon 실측 976.51로 이미 확인됨)에서 검증된 Season Decomposition 당해 시즌 폼 분해 피처(16개) 이식 — 위 "v14" 절 참고 | 782.47(기존 재현) → **856.56**(+74.10, raw 스태킹) / OOF 1975.62→**2000.23**(+24.61) | **977.2715605709** |
+| v15-10fold-stacking | [`v15_10fold_stacking.zip`](submissions/v15_10fold_stacking.zip) | `experiment/v15-10fold-stacking` | 별도 프로젝트(`LG-Aimers-New` v50)의 `kfold_oof()` n_splits 5→10 이식 — 위 "v15" 절 참고 | 856.56(기존) → **856.42**(-0.14, 사실상 평평) / OOF 2000.23→**2006.13**(+5.90) | **977.491694618** (+0.22, 사실상 flat) |
 
 > Dacon 제출 파일명은 30자 제한(`.zip` 포함)이 있어 `vN_<짧은태그>.zip` 형식을 쓴다.
 
