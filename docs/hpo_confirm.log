@@ -1,0 +1,119 @@
+==============================================================================
+HPO 스크리닝 통과 config — 전체 파이프라인 확인
+홀드아웃 [2022, 2024] | config ['baseline', 'lgb_slow_lr', 'lgb_capacity_dn', 'lgb_slow_lr+lgb_capacity_dn'] | n_splits=10
+게이트: 양쪽 arm diff > 0 AND 2-arm 평균 diff >= +1.0 (argmax 선택 금지)
+2024 baseline 재현 기준: 10-fold=856.42 / 5-fold=856.56; 불일치 시 즉시 중단
+==============================================================================
+
+==============================================================================
+[홀드아웃 S=2022] season < 2022 학습 -> season == 2022 검증
+==============================================================================
+  프레임 준비 완료 | train=728,588 val=247,472 | 피처 101개
+    KFold 1/10 :: 32.2s
+    KFold 2/10 :: 32.6s
+    KFold 3/10 :: 31.9s
+    KFold 4/10 :: 33.4s
+    KFold 5/10 :: 32.2s
+    KFold 6/10 :: 32.7s
+    KFold 7/10 :: 32.8s
+    KFold 8/10 :: 32.6s
+    KFold 9/10 :: 32.2s
+    KFold 10/10 :: 33.2s
+    baseline                       lgb_it= 153 cb_it= 302  solo(lgb/cb)= 2383.55/ 2409.77  stacked=  2423.48 bias=-0.0038 :: 6.1분
+    KFold 1/10 :: 36.5s
+    KFold 2/10 :: 36.6s
+    KFold 3/10 :: 36.7s
+    KFold 4/10 :: 36.5s
+    KFold 5/10 :: 36.4s
+    KFold 6/10 :: 36.6s
+    KFold 7/10 :: 36.9s
+    KFold 8/10 :: 37.8s
+    KFold 9/10 :: 37.0s
+    KFold 10/10 :: 36.6s
+    lgb_slow_lr                    lgb_it= 305 cb_it= 302  solo(lgb/cb)= 2399.46/ 2409.77  stacked=  2431.91 bias=-0.0039 :: 7.0분
+    KFold 1/10 :: 32.6s
+    KFold 2/10 :: 32.9s
+    KFold 3/10 :: 32.5s
+    KFold 4/10 :: 33.2s
+    KFold 5/10 :: 32.4s
+    KFold 6/10 :: 32.6s
+    KFold 7/10 :: 34.3s
+    KFold 8/10 :: 33.4s
+    KFold 9/10 :: 33.2s
+    KFold 10/10 :: 33.7s
+    lgb_capacity_dn                lgb_it= 247 cb_it= 302  solo(lgb/cb)= 2414.38/ 2409.77  stacked=  2437.89 bias=-0.0039 :: 6.3분
+    KFold 1/10 :: 37.8s
+    KFold 2/10 :: 37.4s
+    KFold 3/10 :: 37.0s
+    KFold 4/10 :: 37.6s
+    KFold 5/10 :: 37.4s
+    KFold 6/10 :: 38.3s
+    KFold 7/10 :: 37.7s
+    KFold 8/10 :: 37.3s
+    KFold 9/10 :: 37.2s
+    KFold 10/10 :: 37.6s
+    lgb_slow_lr+lgb_capacity_dn    lgb_it= 471 cb_it= 302  solo(lgb/cb)= 2421.69/ 2409.77  stacked=  2441.37 bias=-0.0039 :: 7.1분
+
+==============================================================================
+[홀드아웃 S=2024] season < 2024 학습 -> season == 2024 검증
+==============================================================================
+  프레임 준비 완료 | train=1,221,585 val=253,507 | 피처 101개
+    KFold 1/10 :: 69.1s
+    KFold 2/10 :: 68.7s
+    KFold 3/10 :: 68.5s
+    KFold 4/10 :: 68.8s
+    KFold 5/10 :: 69.5s
+    KFold 6/10 :: 67.8s
+    KFold 7/10 :: 69.0s
+    KFold 8/10 :: 68.7s
+    KFold 9/10 :: 67.6s
+    KFold 10/10 :: 68.0s
+    baseline                       lgb_it= 172 cb_it= 398  solo(lgb/cb)=  805.83/  833.82  stacked=   856.42 bias=+0.0054 :: 12.9분
+  재현성 통과: baseline@2024=856.42 (기준 856.42)
+    KFold 1/10 :: 73.9s
+    KFold 2/10 :: 75.3s
+    KFold 3/10 :: 73.0s
+    KFold 4/10 :: 73.5s
+    KFold 5/10 :: 73.9s
+    KFold 6/10 :: 74.4s
+    KFold 7/10 :: 72.6s
+    KFold 8/10 :: 73.7s
+    KFold 9/10 :: 74.5s
+    KFold 10/10 :: 72.6s
+    lgb_slow_lr                    lgb_it= 319 cb_it= 398  solo(lgb/cb)=  819.69/  833.82  stacked=   863.59 bias=+0.0055 :: 13.9분
+    KFold 1/10 :: 67.2s
+    KFold 2/10 :: 68.4s
+    KFold 3/10 :: 66.7s
+    KFold 4/10 :: 66.3s
+    KFold 5/10 :: 67.7s
+    KFold 6/10 :: 66.0s
+    KFold 7/10 :: 66.3s
+    KFold 8/10 :: 68.0s
+    KFold 9/10 :: 66.7s
+    KFold 10/10 :: 66.8s
+    lgb_capacity_dn                lgb_it= 168 cb_it= 398  solo(lgb/cb)=  806.91/  833.82  stacked=   855.24 bias=+0.0052 :: 12.6분
+    KFold 1/10 :: 73.8s
+    KFold 2/10 :: 73.7s
+    KFold 3/10 :: 72.8s
+    KFold 4/10 :: 73.0s
+    KFold 5/10 :: 73.4s
+    KFold 6/10 :: 72.1s
+    KFold 7/10 :: 81.4s
+    KFold 8/10 :: 86.4s
+    KFold 9/10 :: 74.7s
+    KFold 10/10 :: 75.2s
+    lgb_slow_lr+lgb_capacity_dn    lgb_it= 388 cb_it= 398  solo(lgb/cb)=  814.69/  833.82  stacked=   858.12 bias=+0.0054 :: 14.2분
+
+==============================================================================
+전체 파이프라인 스태킹 score_raw 및 baseline 대비 diff
+==============================================================================
+                     config  score_2022  score_2024  diff_2022  diff_2024  diff_mean   verdict
+                   baseline    +2423.48     +856.42      +0.00      +0.00      +0.00  BASELINE
+            lgb_capacity_dn    +2437.89     +855.24     +14.41      -1.18      +6.62    REJECT
+                lgb_slow_lr    +2431.91     +863.59      +8.43      +7.17      +7.80 CANDIDATE
+lgb_slow_lr+lgb_capacity_dn    +2441.37     +858.12     +17.89      +1.70      +9.80 CANDIDATE
+
+한계: config별 홀드아웃 early stopping 때문에 절대 점수는 낙관적이며, 상대 비교에만 사용.
+총 소요: 80.1분
+결과 저장: docs/hpo_confirm_results.csv
+==============================================================================

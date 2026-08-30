@@ -1,0 +1,105 @@
+==================================================================================
+T3 + slow_lr + A1 조합 상호작용 확인 (10-fold OOF + raw stacking)
+config: baseline, T3+slow_lr, T3+slow_lr+A1
+중단 가드: baseline@2024는 856.42(±0.01)를 반드시 재현해야 한다.
+==================================================================================
+train=(1475092, 48), trackman=(1793078, 14), n_splits=10
+
+==================================================================================
+[arm S=2024] baseline 재현성 선검증
+==================================================================================
+  공통 시즌 프레임 준비 :: S=2024 train=1,221,585 val=253,507 global_mean=0.531582 decomp=0.4s
+    baseline           lookup=36/36셀 평균=40521.0행/셀 features=101 fallback=0행
+    KFold 1/10 :: 69.4s
+    KFold 2/10 :: 72.3s
+    KFold 3/10 :: 72.4s
+    KFold 4/10 :: 69.2s
+    KFold 5/10 :: 73.4s
+    KFold 6/10 :: 73.7s
+    KFold 7/10 :: 70.2s
+    KFold 8/10 :: 71.8s
+    KFold 9/10 :: 71.1s
+    KFold 10/10 :: 73.5s
+  baseline         S=2024 n_feat=101 lgb_it= 172 cb_it= 398 solo=  805.83/  833.82 stacked=   856.42 OOF=  2006.13 bias=+0.0054 :: 13.5분
+  재현성 통과: baseline@2024=856.42
+    T3_aggregates      lookup=36/36셀 평균=40521.0행/셀 features=110 fallback=0행
+    KFold 1/10 :: 94.8s
+    KFold 2/10 :: 92.6s
+    KFold 3/10 :: 95.4s
+    KFold 4/10 :: 91.8s
+    KFold 5/10 :: 94.3s
+    KFold 6/10 :: 97.0s
+    KFold 7/10 :: 94.8s
+    KFold 8/10 :: 93.2s
+    KFold 9/10 :: 93.2s
+    KFold 10/10 :: 97.1s
+  T3+slow_lr       S=2024 n_feat=110 lgb_it= 361 cb_it= 476 solo=  814.76/  855.05 stacked=   872.19 OOF=  2016.32 bias=+0.0060 :: 17.7분
+    KFold 1/10 :: 56.6s
+    KFold 2/10 :: 56.7s
+    KFold 3/10 :: 55.7s
+    KFold 4/10 :: 55.5s
+    KFold 5/10 :: 56.2s
+    KFold 6/10 :: 55.6s
+    KFold 7/10 :: 55.6s
+    KFold 8/10 :: 55.6s
+    KFold 9/10 :: 55.5s
+    KFold 10/10 :: 55.2s
+  T3+slow_lr+A1    S=2024 n_feat=108 lgb_it= 380 cb_it= 263 solo=  815.11/  822.43 stacked=   857.27 OOF=  1986.07 bias=+0.0048 :: 10.6분
+
+==================================================================================
+[arm S=2022] season < 2022 학습 -> season == 2022 검증
+==================================================================================
+  공통 시즌 프레임 준비 :: S=2022 train=728,588 val=247,472 global_mean=0.543142 decomp=0.2s
+    baseline           lookup=36/36셀 평균=23225.4행/셀 features=101 fallback=0행
+    KFold 1/10 :: 33.7s
+    KFold 2/10 :: 32.8s
+    KFold 3/10 :: 32.7s
+    KFold 4/10 :: 32.7s
+    KFold 5/10 :: 32.9s
+    KFold 6/10 :: 31.1s
+    KFold 7/10 :: 33.2s
+    KFold 8/10 :: 32.1s
+    KFold 9/10 :: 31.6s
+    KFold 10/10 :: 37.9s
+  baseline         S=2022 n_feat=101 lgb_it= 153 cb_it= 302 solo= 2383.55/ 2409.77 stacked=  2423.48 OOF=  1942.66 bias=-0.0038 :: 6.3분
+    T3_aggregates      lookup=36/36셀 평균=23225.4행/셀 features=110 fallback=0행
+    KFold 1/10 :: 42.3s
+    KFold 2/10 :: 41.8s
+    KFold 3/10 :: 41.5s
+    KFold 4/10 :: 41.6s
+    KFold 5/10 :: 41.5s
+    KFold 6/10 :: 42.3s
+    KFold 7/10 :: 41.1s
+    KFold 8/10 :: 41.4s
+    KFold 9/10 :: 41.4s
+    KFold 10/10 :: 41.5s
+  T3+slow_lr       S=2022 n_feat=110 lgb_it= 313 cb_it= 350 solo= 2397.22/ 2420.01 stacked=  2436.42 OOF=  1952.03 bias=-0.0039 :: 7.9분
+    KFold 1/10 :: 29.4s
+    KFold 2/10 :: 28.8s
+    KFold 3/10 :: 28.7s
+    KFold 4/10 :: 28.7s
+    KFold 5/10 :: 29.0s
+    KFold 6/10 :: 29.7s
+    KFold 7/10 :: 28.8s
+    KFold 8/10 :: 28.6s
+    KFold 9/10 :: 28.5s
+    KFold 10/10 :: 28.6s
+  T3+slow_lr+A1    S=2022 n_feat=108 lgb_it= 315 cb_it= 214 solo= 2403.24/ 2393.41 stacked=  2431.02 OOF=  1925.63 bias=-0.0039 :: 5.5분
+
+==================================================================================
+2-arm stacked score_raw / diff 판정
+==================================================================================
+       config  score_2022  score_2024  diff_2022  diff_2024  diff_mean  diff_vs_t3_2022  diff_vs_t3_2024  criterion_a_baseline_positive_both  criterion_b_better_than_t3_both  criterion_c_2024_positive         verdict
+   T3+slow_lr    +2436.42     +872.19     +12.94     +15.77     +14.35            +5.59            -3.51                                True                            False                       True KEEP_SIMPLER_T3
+T3+slow_lr+A1    +2431.02     +857.27      +7.54      +0.85      +4.19            +0.19           -18.43                                True                            False                       True KEEP_SIMPLER_T3
+     baseline    +2423.48     +856.42      +0.00      +0.00      +0.00            -7.35           -19.28                                True                            False                       True        BASELINE
+
+OOF gate score_raw
+holdout_season    2022    2024
+config                        
+T3+slow_lr     1952.03 2016.32
+T3+slow_lr+A1  1925.63 1986.07
+baseline       1942.66 2006.13
+
+총 소요: 61.6분
+결과 저장: docs/combo_results.csv
