@@ -125,3 +125,33 @@ dtype: int64
     XGB  best_iter= 148 solo=  783.905 (0.3min)
     NN   best_epoch=10/30 val_logloss=0.689488 solo=  653.605 (0.7min)
   [S=2024, seed=42] 5-fold OOF LGB/CB 시작
+
+========================================================================================================================
+v29 diversity 최종 검증 보고
+공식 score = 각 seed의 base holdout prediction 평균을 사용한 stack score (score_raw, no clipping)
+공식 OOF = 각 seed의 5-fold OOF 평균에 LogisticRegression을 fit한 뒤 계산
+주의: OOF n_splits=5. v21의 10-fold 기준선 875.71과 직접 비교하지 않음.
+
+config-arm             score       diff       seed SD       seed42 / seed43 / seed44       decision
+baseline-2022       2434.347      0.000        3.872       2431.003 / 2423.262 / 2426.985  BASELINE
+plus_xgb-2022       2433.011     -1.336        4.803       2431.379 / 2421.774 / 2426.596  REJECT
+plus_nn-2022        2386.866    -47.482       10.357       2402.019 / 2382.473 / 2398.188  REJECT
+plus_both-2022      2375.056    -59.291        6.600       2386.995 / 2375.264 / 2386.368  REJECT
+baseline-2024        864.890      0.000       16.371        875.719 /  854.225 /  843.583  BASELINE
+plus_xgb-2024        860.992     -3.898       13.865        869.501 /  851.874 /  842.149  REJECT
+plus_nn-2024         848.612    -16.278       18.551        872.024 /  838.971 /  840.900  REJECT
+plus_both-2024       784.254    -80.636       44.955        868.693 /  815.075 /  779.381  REJECT
+
+메타러너 계수 (LGB / CB / XGB / NN; LogisticRegression coefficient)
+2022 baseline   +2.35167 / +2.22977 /       - /       -
+2022 plus_xgb   +1.53186 / +1.42864 / +1.63100 /       -
+2022 plus_nn    +3.92610 / +1.48531 /       - / -0.87001
+2022 plus_both  +1.97688 / +0.44707 / +3.04651 / -0.94689
+2024 baseline   +2.31678 / +2.22183 /       - /       -
+2024 plus_xgb   +1.50107 / +1.43000 / +1.61874 /       -
+2024 plus_nn    +3.29853 / +1.65957 /       - / -0.45967
+2024 plus_both  +0.27773 / -1.14882 / +5.28065 / +0.08604
+
+판정: plus_xgb, plus_nn, plus_both 모두 양 arm diff>0 조건을 충족하지 못했고 독립 기각.
+XGB는 양 arm에서 양의 계수를 받았지만 score는 baseline보다 낮았고, NN은 plus_nn에서 음의 계수를 받았다.
+plus_both는 2024에서 seed SD=44.955로 특히 불안정했다. 전체 실행 시간 약 40.3분.
