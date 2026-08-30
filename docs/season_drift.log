@@ -1,0 +1,165 @@
+======================================================================
+시즌 드리프트 보정 — 롤링 홀드아웃 격리 진단
+홀드아웃 시즌: [2022, 2023, 2024] | n_splits=10
+======================================================================
+train: (1475092, 48)
+
+시즌별 실제 control_success 평균:
+  2019: 0.5647
+  2020: 0.5327
+  2021: 0.5328
+  2022: 0.5289
+  2023: 0.5000
+  2024: 0.4861
+
+======================================================================
+[홀드아웃 S=2022] season < 2022 학습 -> season == 2022 검증
+======================================================================
+  train=728,588행 (시즌 2019~2021) | val=247,472행
+  GLOBAL_MEAN(<2022)=0.543142 | tk_lookup(<2022)=(36, 12)
+  피처 엔지니어링...
+    완료 :: 0.5s | 피처 101개
+  베이스 모델 학습 (early stopping on holdout)...
+    LGB best_iteration=153 :: 5.8s
+    CB  best_iteration=302 :: 38.7s
+    LGB solo: 2383.55  CB solo: 2409.77
+  KFold(10) OOF 생성...
+    KFold 1/10 :: 33.0s
+    KFold 2/10 :: 33.4s
+    KFold 3/10 :: 32.7s
+    KFold 4/10 :: 32.2s
+    KFold 5/10 :: 32.1s
+    KFold 6/10 :: 32.2s
+    KFold 7/10 :: 32.5s
+    KFold 8/10 :: 32.8s
+    KFold 9/10 :: 32.7s
+    KFold 10/10 :: 32.8s
+    완료 :: 326.5s
+  [S=2022] arm 완료 :: 6.2분
+
+  [S=2022] 변형 평가 — 실제 rate=0.5289, 직전시즌(2021) rate=0.5328, 외삽 rate_hat(all)=0.5115 / (last3)=0.5115
+    V0_baseline            score=  2423.48  pred_mean=0.5251  bias=-0.0038  
+    V1_recency_d0.5        score=  2425.83  pred_mean=0.5259  bias=-0.0031  decay=0.5
+    V1_recency_d0.7        score=  2425.11  pred_mean=0.5255  bias=-0.0034  decay=0.7
+    V2_last_season_only    score=  2426.58  pred_mean=0.5270  bias=-0.0020  n=247,088
+    V3_logit_shift_all     score=  2184.76  pred_mean=0.5043  bias=-0.0246  delta=-0.0853 (rate_hat=0.5115)
+    V3_logit_shift_last3   score=  2184.76  pred_mean=0.5043  bias=-0.0246  delta=-0.0853 (rate_hat=0.5115)
+    V4_season_aware        score=  2429.52  pred_mean=0.5285  bias=-0.0004  coef_season=+0.0071
+
+======================================================================
+[홀드아웃 S=2023] season < 2023 학습 -> season == 2023 검증
+======================================================================
+  train=976,060행 (시즌 2019~2022) | val=245,525행
+  GLOBAL_MEAN(<2023)=0.539537 | tk_lookup(<2023)=(55, 12)
+  피처 엔지니어링...
+    완료 :: 0.7s | 피처 101개
+  베이스 모델 학습 (early stopping on holdout)...
+    LGB best_iteration=16 :: 3.2s
+    CB  best_iteration=6 :: 8.2s
+    LGB solo: 0.00  CB solo: 31.41
+  KFold(10) OOF 생성...
+    KFold 1/10 :: 2.5s
+    KFold 2/10 :: 2.5s
+    KFold 3/10 :: 2.1s
+    KFold 4/10 :: 2.2s
+    KFold 5/10 :: 2.2s
+    KFold 6/10 :: 2.1s
+    KFold 7/10 :: 2.1s
+    KFold 8/10 :: 2.1s
+    KFold 9/10 :: 2.1s
+    KFold 10/10 :: 2.1s
+    완료 :: 22.1s
+  [S=2023] arm 완료 :: 0.6분
+
+  [S=2023] 변형 평가 — 실제 rate=0.5000, 직전시즌(2022) rate=0.5289, 외삽 rate_hat(all)=0.5130 / (last3)=0.5277
+    V0_baseline            score=     0.00  pred_mean=0.5136  bias=+0.0137  
+    V1_recency_d0.5        score=     0.00  pred_mean=0.5142  bias=+0.0142  decay=0.5
+    V1_recency_d0.7        score=     0.00  pred_mean=0.5139  bias=+0.0139  decay=0.7
+    V2_last_season_only    score=     0.00  pred_mean=0.5146  bias=+0.0147  n=247,472
+    V3_logit_shift_all     score=     0.00  pred_mean=0.4980  bias=-0.0020  delta=-0.0639 (rate_hat=0.5130)
+    V3_logit_shift_last3   score=     0.00  pred_mean=0.5124  bias=+0.0124  delta=-0.0050 (rate_hat=0.5277)
+    V4_season_aware        score=     0.00  pred_mean=0.5141  bias=+0.0141  coef_season=+0.0004
+
+======================================================================
+[홀드아웃 S=2024] season < 2024 학습 -> season == 2024 검증
+======================================================================
+  train=1,221,585행 (시즌 2019~2023) | val=253,507행
+  GLOBAL_MEAN(<2024)=0.531582 | tk_lookup(<2024)=(55, 12)
+  피처 엔지니어링...
+    완료 :: 0.8s | 피처 101개
+  베이스 모델 학습 (early stopping on holdout)...
+    LGB best_iteration=172 :: 9.1s
+    CB  best_iteration=398 :: 79.1s
+    LGB solo: 805.83  CB solo: 833.82
+  KFold(10) OOF 생성...
+    KFold 1/10 :: 69.4s
+    KFold 2/10 :: 69.7s
+    KFold 3/10 :: 66.7s
+    KFold 4/10 :: 68.5s
+    KFold 5/10 :: 65.8s
+    KFold 6/10 :: 64.7s
+    KFold 7/10 :: 65.3s
+    KFold 8/10 :: 65.1s
+    KFold 9/10 :: 65.1s
+    KFold 10/10 :: 64.8s
+    완료 :: 665.3s
+  [S=2024] arm 완료 :: 12.6분
+
+  [S=2024] 변형 평가 — 실제 rate=0.4861, 직전시즌(2023) rate=0.5000, 외삽 rate_hat(all)=0.4918 / (last3)=0.4877
+    V0_baseline            score=   856.42  pred_mean=0.4915  bias=+0.0054  
+    V1_recency_d0.5        score=   847.47  pred_mean=0.4930  bias=+0.0069  decay=0.5
+    V1_recency_d0.7        score=   851.65  pred_mean=0.4924  bias=+0.0063  decay=0.7
+    V2_last_season_only    score=   836.00  pred_mean=0.4945  bias=+0.0084  n=245,525
+    V3_logit_shift_all     score=   865.52  pred_mean=0.4835  bias=-0.0026  delta=-0.0325 (rate_hat=0.4918)
+    V3_logit_shift_last3   score=   850.51  pred_mean=0.4794  bias=-0.0067  delta=-0.0489 (rate_hat=0.4877)
+    V4_season_aware        score=   826.03  pred_mean=0.4962  bias=+0.0101  coef_season=+0.0069
+
+======================================================================
+시즌 추세 외삽 정확도 (2025 외삽을 얼마나 믿을 수 있는가)
+======================================================================
+ holdout_season  actual  rate_last  rate_hat_all  rate_hat_l3  err_all  err_l3
+           2022  0.5289     0.5328        0.5115       0.5115  -0.0174 -0.0174
+           2023  0.5000     0.5289        0.5130       0.5277   0.0130  0.0277
+           2024  0.4861     0.5000        0.4918       0.4877   0.0057  0.0016
+
+======================================================================
+변형별 점수 (행=변형, 열=홀드아웃 시즌)
+======================================================================
+holdout_season          2022  2023   2024
+variant                                  
+V0_baseline          2423.48  0.00 856.42
+V1_recency_d0.5      2425.83  0.00 847.47
+V1_recency_d0.7      2425.11  0.00 851.65
+V2_last_season_only  2426.58  0.00 836.00
+V3_logit_shift_all   2184.76  0.00 865.52
+V3_logit_shift_last3 2184.76  0.00 850.51
+V4_season_aware      2429.52  0.00 826.03
+
+베이스율 편향 (mean(예측) - mean(실제))
+holdout_season          2022    2023    2024
+variant                                     
+V0_baseline          -0.0038 +0.0137 +0.0054
+V1_recency_d0.5      -0.0031 +0.0142 +0.0069
+V1_recency_d0.7      -0.0034 +0.0139 +0.0063
+V2_last_season_only  -0.0020 +0.0147 +0.0084
+V3_logit_shift_all   -0.0246 -0.0020 -0.0026
+V3_logit_shift_last3 -0.0246 +0.0124 -0.0067
+V4_season_aware      -0.0004 +0.0141 +0.0101
+
+======================================================================
+판정 (게이트: 롤링 평균 diff >= +1.0 AND 2024 단독 diff >= -0.5)
+======================================================================
+             variant  mean_score  diff_mean  diff_2024  verdict
+         V0_baseline     1093.30       0.00       0.00 BASELINE
+     V1_recency_d0.7     1092.26      -1.04      -4.77   REJECT
+     V1_recency_d0.5     1091.10      -2.20      -8.95   REJECT
+ V2_last_season_only     1087.53      -5.77     -20.42   REJECT
+     V4_season_aware     1085.18      -8.12     -30.40   REJECT
+  V3_logit_shift_all     1016.76     -76.54       9.10   REJECT
+V3_logit_shift_last3     1011.76     -81.54      -5.91   REJECT
+
+======================================================================
+채택 후보 없음 — 전부 기각.
+총 소요: 19.4분
+결과 저장: docs/season_drift_results.csv
+======================================================================

@@ -1,0 +1,88 @@
+==============================================================================
+HPO 스크리닝 — 롤링 홀드아웃 2-arm 일치 게이트 (베이스 모델 단독 점수)
+홀드아웃 [2022, 2024] | LGB config 5개 | CB config 5개
+게이트: 정상 arm 전부에서 baseline 대비 양수여야 통과 (argmax 선택 안 함)
+==============================================================================
+
+==============================================================================
+[홀드아웃 S=2022]
+==============================================================================
+  프레임 준비 완료 | train=728,588 val=247,472 | 피처 101개
+  LightGBM:
+    lgb_base           best_iter=  153  score=  2383.55  :: 6s
+    lgb_capacity_up    best_iter=  126  score=  2365.82  :: 7s
+    lgb_capacity_dn    best_iter=  247  score=  2414.38  :: 6s
+    lgb_slow_lr        best_iter=  305  score=  2399.46  :: 11s
+    lgb_colsample      best_iter=  197  score=  2387.06  :: 8s
+  CatBoost:
+    cb_base            best_iter=  302  score=  2409.77  :: 40s
+    cb_depth6          best_iter=  298  score=  2402.55  :: 30s
+    cb_depth10         best_iter=  284  score=  2395.72  :: 65s
+    cb_slow_lr         best_iter=  524  score=  2419.98  :: 62s
+    cb_l2_strong       best_iter=  315  score=  2404.82  :: 39s
+
+==============================================================================
+[홀드아웃 S=2024]
+==============================================================================
+  프레임 준비 완료 | train=1,221,585 val=253,507 | 피처 101개
+  LightGBM:
+    lgb_base           best_iter=  172  score=   805.83  :: 9s
+    lgb_capacity_up    best_iter=  179  score=   787.82  :: 12s
+    lgb_capacity_dn    best_iter=  168  score=   806.91  :: 8s
+    lgb_slow_lr        best_iter=  319  score=   819.69  :: 16s
+    lgb_colsample      best_iter=  173  score=   795.36  :: 10s
+  CatBoost:
+    cb_base            best_iter=  398  score=   833.82  :: 77s
+    cb_depth6          best_iter=  519  score=   821.61  :: 77s
+    cb_depth10         best_iter=  209  score=   824.89  :: 78s
+    cb_slow_lr         best_iter=  540  score=   829.26  :: 102s
+    cb_l2_strong       best_iter=  220  score=   818.30  :: 47s
+
+==============================================================================
+결과 (베이스 모델 단독, 클리핑 없음)
+==============================================================================
+
+[LGB] 절대 점수
+holdout_season       2022      2024
+config                             
+lgb_base          2383.55    805.83
+lgb_capacity_dn   2414.38    806.91
+lgb_capacity_up   2365.82    787.82
+lgb_colsample     2387.06    795.36
+lgb_slow_lr       2399.46    819.69
+[LGB] baseline 대비 diff / 판정
+holdout_season       2022      2024    arm_최소    arm_평균        판정
+config                                                           
+lgb_base            +0.00     +0.00     +0.00     +0.00  BASELINE
+lgb_capacity_dn    +30.83     +1.08     +1.08    +15.95      PASS
+lgb_capacity_up    -17.74    -18.01    -18.01    -17.87    REJECT
+lgb_colsample       +3.51    -10.47    -10.47     -3.48    REJECT
+lgb_slow_lr        +15.91    +13.86    +13.86    +14.89      PASS
+
+[CB] 절대 점수
+holdout_season      2022      2024
+config                            
+cb_base          2409.77    833.82
+cb_depth10       2395.72    824.89
+cb_depth6        2402.55    821.61
+cb_l2_strong     2404.82    818.30
+cb_slow_lr       2419.98    829.26
+[CB] baseline 대비 diff / 판정
+holdout_season      2022      2024    arm_최소    arm_평균        판정
+config                                                          
+cb_base            +0.00     +0.00     +0.00     +0.00  BASELINE
+cb_depth10        -14.04     -8.93    -14.04    -11.49    REJECT
+cb_depth6          -7.22    -12.22    -12.22     -9.72    REJECT
+cb_l2_strong       -4.94    -15.53    -15.53    -10.23    REJECT
+cb_slow_lr        +10.21     -4.56     -4.56     +2.82    REJECT
+
+==============================================================================
+스크리닝 통과 (전 arm 양수):
+  lgb_capacity_dn    arm 평균 diff = +15.95
+  lgb_slow_lr        arm 평균 diff = +14.89
+
+다음 단계: 통과 config만 전체 파이프라인(kfold_oof + 로지스틱 스태킹)으로 재확인.
+이 스크리닝 수치는 config별 홀드아웃 early stopping 때문에 절대값이 부풀어 있다.
+총 소요: 11.9분
+결과 저장: docs/hpo_screen_results.csv
+==============================================================================
