@@ -212,6 +212,23 @@ def build_features(df, global_mean, tk_lookup):
     return df.drop(columns=[ID_COL], errors="ignore")
 
 
+# v34: 팀×투수성공률 상호작용 — 학습 노트북 섹션 3.7의 apply 로직과 문자 그대로 동일해야 한다.
+def apply_team_pscore_quantiles(values, edges):
+    x = pd.to_numeric(values, errors="coerce").to_numpy(dtype=float)
+    out = np.full(len(x), -1, dtype=np.int16)
+    good = np.isfinite(x)
+    out[good] = np.searchsorted(np.asarray(edges, dtype=float), x[good], side="left").astype(np.int16)
+    return out
+
+
+def apply_team_pscore_lookup(df, encoder):
+    qbin = apply_team_pscore_quantiles(df["pitcher_success_rate_smooth"], encoder["edges"])
+    key = pd.DataFrame({"batter_team_id": df["batter_team_id"].to_numpy(copy=False), "qbin": qbin})
+    merged = key.merge(encoder["table"][["batter_team_id", "qbin", "posterior"]],
+                        on=["batter_team_id", "qbin"], how="left", validate="many_to_one")
+    return merged["posterior"].fillna(encoder["global_rate"]).to_numpy()
+
+
 # =======================
 # 제출 파일 생성 유틸
 # =======================
@@ -268,6 +285,7 @@ def main():
     global_mean = artifact["global_mean"]
     tk_lookup = artifact["tk_lookup"]
     season_encoder = SeasonDecompositionEncoder.from_dict(artifact["season_encoder_data"])
+    team_pscore_encoder = artifact["team_pscore_encoder_data"]
     print(f" OK. n_features={len(all_features)} "
           f"| lgb x{len(lgbm_models)}, cb x{len(cb_models)} (시드 평균)")
 
@@ -286,6 +304,9 @@ def main():
     # 학습 시 2019~2024 전체로 fit해 아티팩트에 저장된 고정 인코더 하나뿐이라, 학습
     # 노트북 섹션 3.6의 시즌별 strictly-이전 컷오프 반복은 여기서는 필요 없다.
     X = pd.concat([X, season_encoder.transform(test)], axis=1)
+    # v34: 팀×투수성공률 상호작용 — SeasonDecompositionEncoder와 동일하게 fit된
+    # lookup 하나를 행 독립적으로 조회한다(학습 시 시즌별 strictly-이전 반복은 불필요).
+    X["team_pscore_posterior"] = apply_team_pscore_lookup(X, team_pscore_encoder)
     X = X[all_features]
     for c in cat_cols:
         X[c] = X[c].astype("category")
