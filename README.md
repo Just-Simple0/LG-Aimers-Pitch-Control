@@ -327,6 +327,21 @@ T3+slow_lr는 2022에서 소폭 더 좋았지만 2024가 T3보다 -3.51, T3+slow
 대부분이 결합 시 사라져(+0.85) `KEEP_SIMPLER_T3`로 판정했으며, LGB/CB 파라미터와
 기존 피처 구성은 유지한다.
 
+**Dacon 재제출 실측: 995.7795959944** — v15(977.491694618) 대비 **+18.29**, 이 저장소
+역대 최고 점수다. 로컬 2024 arm 예측(+19.28)과 실측(+18.29)의 오차가 **0.99**로,
+li(+8.03→+13.33)·v10(+8.40→+9.49)·v14(+74.10→+72.34)에 이어 네 번째로 로컬 신호가
+실측과 정합했고 그중 가장 정확했다. 조합 검증에서 `slow_lr`/A1을 배제한 판단도
+결과적으로 옳았다 — 셋을 합쳤다면 로컬 기준 +0.85에 그쳤을 것이다.
+
+**이번 라운드에서 도입한 검증 인프라(`docs/season_drift_diagnostic.py`의 롤링
+멀티시즌 홀드아웃)가 v21의 실질적 성과다.** 단일 2024 홀드아웃은 시즌별 편차가
+극심해(2022 +2423 / 2023 -1065 / 2024 +856) 대표성이 없다는 것이 드러났고,
+2-arm 일치 게이트는 이번 라운드에서만 잘못된 채택을 5번 막았다:
+`lgb_capacity_dn`(2022 +14.41 → 2024 -1.18), `cb_slow_lr`, `lgb_colsample`,
+트랙맨 T2(`pitcher_hand` 키 확장), 그리고 위 조합. 전부 단일 홀드아웃만 봤으면
+채택됐을 것들이다. 이 저장소가 v4/v5/v6/v8-season에서 겪은 "로컬 개선 → 실측 악화"
+역전의 유력한 원인에 대한 직접적인 대응책이다.
+
 ## 실험 이력
 
 각 실험 단계는 `experiment/vN-설명` 브랜치에서 진행하고, PR로 `main`에 merge한다.
@@ -345,7 +360,7 @@ T3+slow_lr는 2022에서 소폭 더 좋았지만 2024가 T3보다 -3.51, T3+slow
 | v10-stack | [`v10_logistic_stack.zip`](submissions/v10_logistic_stack.zip) | `experiment/v10-logistic-stacking` | `main`(v8-li) 기준, 결합 단계를 W_GRID 격자탐색+isotonic 보정에서 로지스틱 회귀 메타러너(스태킹)로 교체 — raw 출력 채택, isotonic 추가는 기각(위 "v10" 절 참고) | 774.07(기존 재현) / 770.21(스태킹+isotonic, 기각) → **782.47**(+8.40, raw 스태킹) | **904.9288858132** |
 | v14-season-decomp | [`v14_season_decomp.zip`](submissions/v14_season_decomp.zip) | [`experiment/v14-season-decomposition`](../../pull/13) | 별도 프로젝트(`LG-Aimers-New`, Dacon 실측 976.51로 이미 확인됨)에서 검증된 Season Decomposition 당해 시즌 폼 분해 피처(16개) 이식 — 위 "v14" 절 참고 | 782.47(기존 재현) → **856.56**(+74.10, raw 스태킹) / OOF 1975.62→**2000.23**(+24.61) | **977.2715605709** |
 | v15-10fold-stacking | [`v15_10fold_stacking.zip`](submissions/v15_10fold_stacking.zip) | `experiment/v15-10fold-stacking` | 별도 프로젝트(`LG-Aimers-New` v50)의 `kfold_oof()` n_splits 5→10 이식 — 위 "v15" 절 참고 | 856.56(기존) → **856.42**(-0.14, 사실상 평평) / OOF 2000.23→**2006.13**(+5.90) | **977.491694618** (+0.22, 사실상 flat) |
-| v21-trackman-agg | [`v21_trackman_agg.zip`](submissions/v21_trackman_agg.zip) | `experiment/v21-trackman-agg` | 카운트 36셀 유지, Trackman lookup 집계 9→18개(T3 추가 9개; 파생 피처 12→21개) — slow_lr/A1 조합은 상호작용 악화로 배제 | 856.42 → **875.71**(+19.28) / OOF 2006.13→**2013.56**(+7.43) | 제출 대기 |
+| v21-trackman-agg | [`v21_trackman_agg.zip`](submissions/v21_trackman_agg.zip) | `experiment/v21-trackman-agg` | 카운트 36셀 유지, Trackman lookup 집계 9→18개(T3 추가 9개; 파생 피처 12→21개) — slow_lr/A1 조합은 상호작용 악화로 배제 | 856.42 → **875.71**(+19.28) / OOF 2006.13→**2013.56**(+7.43) | **995.7795959944** |
 
 > Dacon 제출 파일명은 30자 제한(`.zip` 포함)이 있어 `vN_<짧은태그>.zip` 형식을 쓴다.
 
