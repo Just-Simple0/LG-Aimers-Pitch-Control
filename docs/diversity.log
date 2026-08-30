@@ -1,0 +1,127 @@
+========================================================================================================================
+v29 — 모델 계열 다양성: XGBoost / NN stack input
+holdout=(2022, 2024) | seeds=(42, 43, 44) | n_splits=5 | OOF split random_state=42
+configs=('baseline', 'plus_xgb', 'plus_nn', 'plus_both') | NN MLP=[256,128], batch=4096, max_epoch=30, patience=5
+torch CPU threads=1 | XGB params fixed={'learning_rate': 0.03, 'max_depth': 8, 'subsample': 0.8, 'colsample_bytree': 0.8, 'reg_lambda': 1.0, 'min_child_weight': 50, 'tree_method': 'hist', 'early_stopping_rounds': 50, 'eval_metric': 'logloss', 'enable_categorical': True, 'objective': 'binary:logistic', 'n_jobs': -1, 'verbosity': 0}
+모든 config는 독립 판정하며 평균 최고 config를 argmax로 선택하지 않는다.
+baseline과 모든 variant의 LGB/CB는 v21 그대로이고, 추가 모델은 stack input으로만 들어간다.
+========================================================================================================================
+train=(1475092, 48) | trackman=(1793078, 13) | features from test header=47
+
+============================================================================================================
+[arm S=2022] season < 2022 -> season == 2022
+============================================================================================================
+  프레임 :: train=728,588 val=247,472 | baseline 피처 110개 | tk_lookup (36, 21)
+
+  [S=2022, seed=42] validation base models
+    LGB  best_iter= 134 solo= 2378.406 (7.1s)
+    CB   best_iter= 350 solo= 2420.005 (0.7min)
+    XGB  best_iter= 139 solo= 2372.211 (0.2min)
+    NN   best_epoch= 5/30 val_logloss=0.679437 solo= 2345.462 (0.3min)
+  [S=2022, seed=42] 5-fold OOF LGB/CB 시작
+    KFold 1/5 :: 34.3s
+    KFold 2/5 :: 35.2s
+    KFold 3/5 :: 33.6s
+    KFold 4/5 :: 33.7s
+    KFold 5/5 :: 33.3s
+    LGB/CB OOF complete :: 728,588 rows
+  [S=2022, seed=42] 5-fold OOF XGB 시작 (best_iter=139)
+      XGB OOF fold 1/5 :: 4.2s
+      XGB OOF fold 2/5 :: 4.3s
+      XGB OOF fold 3/5 :: 4.1s
+      XGB OOF fold 4/5 :: 4.2s
+      XGB OOF fold 5/5 :: 4.1s
+      XGB OOF complete :: 0.4min
+  [S=2022, seed=42] 5-fold OOF NN 시작 (best_epoch=5)
+      NN OOF fold 1/5 :: 7.1s
+      NN OOF fold 2/5 :: 7.1s
+      NN OOF fold 3/5 :: 7.1s
+      NN OOF fold 4/5 :: 7.1s
+      NN OOF fold 5/5 :: 7.2s
+      NN OOF complete :: 0.6min
+  [S=2022, seed=42] 완료 :: 5.1분
+
+  [S=2022, seed=43] validation base models
+    LGB  best_iter= 174 solo= 2387.322 (6.8s)
+    CB   best_iter= 343 solo= 2399.163 (0.7min)
+    XGB  best_iter= 125 solo= 2365.779 (0.2min)
+    NN   best_epoch= 4/30 val_logloss=0.679436 solo= 2345.582 (0.3min)
+  [S=2022, seed=43] 5-fold OOF LGB/CB 시작
+    KFold 1/5 :: 33.8s
+    KFold 2/5 :: 35.0s
+    KFold 3/5 :: 33.7s
+    KFold 4/5 :: 33.6s
+    KFold 5/5 :: 33.7s
+    LGB/CB OOF complete :: 728,588 rows
+  [S=2022, seed=43] 5-fold OOF XGB 시작 (best_iter=125)
+      XGB OOF fold 1/5 :: 3.9s
+      XGB OOF fold 2/5 :: 3.9s
+      XGB OOF fold 3/5 :: 4.0s
+      XGB OOF fold 4/5 :: 4.0s
+      XGB OOF fold 5/5 :: 3.9s
+      XGB OOF complete :: 0.3min
+  [S=2022, seed=43] 5-fold OOF NN 시작 (best_epoch=4)
+      NN OOF fold 1/5 :: 6.1s
+      NN OOF fold 2/5 :: 6.3s
+      NN OOF fold 3/5 :: 5.9s
+      NN OOF fold 4/5 :: 5.9s
+      NN OOF fold 5/5 :: 6.3s
+      NN OOF complete :: 0.5min
+  [S=2022, seed=43] 완료 :: 4.9분
+
+  [S=2022, seed=44] validation base models
+    LGB  best_iter= 134 solo= 2379.526 (6.1s)
+    CB   best_iter= 324 solo= 2408.440 (0.7min)
+    XGB  best_iter= 123 solo= 2375.957 (0.2min)
+    NN   best_epoch= 3/30 val_logloss=0.679260 solo= 2380.526 (0.2min)
+  [S=2022, seed=44] 5-fold OOF LGB/CB 시작
+    KFold 1/5 :: 31.0s
+    KFold 2/5 :: 31.3s
+    KFold 3/5 :: 31.1s
+    KFold 4/5 :: 31.5s
+    KFold 5/5 :: 31.3s
+    LGB/CB OOF complete :: 728,588 rows
+  [S=2022, seed=44] 5-fold OOF XGB 시작 (best_iter=123)
+      XGB OOF fold 1/5 :: 3.9s
+      XGB OOF fold 2/5 :: 3.8s
+      XGB OOF fold 3/5 :: 3.9s
+      XGB OOF fold 4/5 :: 3.9s
+      XGB OOF fold 5/5 :: 3.9s
+      XGB OOF complete :: 0.3min
+  [S=2022, seed=44] 5-fold OOF NN 시작 (best_epoch=3)
+      NN OOF fold 1/5 :: 4.7s
+      NN OOF fold 2/5 :: 4.7s
+      NN OOF fold 3/5 :: 4.6s
+      NN OOF fold 4/5 :: 4.6s
+      NN OOF fold 5/5 :: 4.6s
+      NN OOF complete :: 0.4min
+  [S=2022, seed=44] 완료 :: 4.5분
+  baseline   official= 2434.347 seed-mean= 2427.084 seed-SD=  3.872 OOF= 1936.456 (0.3s)
+  plus_xgb   official= 2433.011 seed-mean= 2426.583 seed-SD=  4.803 OOF= 1971.453 (0.3s)
+  plus_nn    official= 2386.866 seed-mean= 2394.227 seed-SD= 10.357 OOF= 1955.802 (0.6s)
+  plus_both  official= 2375.056 seed-mean= 2382.876 seed-SD=  6.600 OOF= 1997.439 (0.5s)
+[arm S=2022] 완료 :: 14.6분
+progress saved: docs/diversity_results.csv (4 config-arm rows)
+
+============================================================================================================
+[arm S=2024] season < 2024 -> season == 2024
+============================================================================================================
+  경고: T3 추가 집계 결측 수:
+tk_rel_speed_std              4
+tk_spin_rate_std              4
+tk_rel_height_mean            2
+tk_rel_side_mean              2
+tk_induced_vert_break_mean    2
+tk_horz_break_mean            2
+tk_fastball_rel_speed_mean    6
+tk_breaking_rel_speed_mean    6
+tk_offspeed_rel_speed_mean    7
+dtype: int64
+  프레임 :: train=1,221,585 val=253,507 | baseline 피처 110개 | tk_lookup (55, 21)
+
+  [S=2024, seed=42] validation base models
+    LGB  best_iter= 174 solo=  818.976 (10.0s)
+    CB   best_iter= 476 solo=  855.050 (1.6min)
+    XGB  best_iter= 148 solo=  783.905 (0.3min)
+    NN   best_epoch=10/30 val_logloss=0.689488 solo=  653.605 (0.7min)
+  [S=2024, seed=42] 5-fold OOF LGB/CB 시작

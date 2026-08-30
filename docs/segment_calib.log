@@ -1,0 +1,76 @@
+============================================================================================================
+v27 — 구간별 재보정 (segment recalibration), v21 baseline 위
+holdout=[2022, 2024] | n_splits=10 | shrink k=200
+variants=['seg_count', 'seg_count_outs', 'seg_pbin', 'seg_count_pbin'] | baseline expected={2022: 2430.82, 2024: 875.71}, tol=0.05
+보정기는 OOF p/y와 행 독립 segment label만 fit; validation은 적용/평가만; argmax 선택 금지
+============================================================================================================
+train=(1475092, 48), trackman=(1793078, 13)
+
+============================================================================================================
+[arm S=2022] season < 2022 train -> season == 2022 validation
+============================================================================================================
+  프레임 :: train=728,588 val=247,472 | baseline 피처 110개 | tk_lookup (36, 21)
+  v21 base fit :: LGB=134 trees, CB=350 trees; 10-fold OOF 시작
+    KFold 1/10 :: 72.9s
+    KFold 2/10 :: 78.2s
+    KFold 3/10 :: 59.5s
+    KFold 4/10 :: 40.4s
+    KFold 5/10 :: 64.4s
+    KFold 6/10 :: 62.4s
+    KFold 7/10 :: 63.1s
+    KFold 8/10 :: 61.8s
+    KFold 9/10 :: 37.2s
+    KFold 10/10 :: 37.1s
+  baseline(v21) 재현 PASS :: holdout=2430.8236 (expected=2430.82), OOF=1940.6767, bias=-0.004021
+  seg_count        cells= 12/ 12 holdout=  +1.311 OOF=  +1.490 bias=-0.004047 shift|mean/max|=0.00149/0.00412
+  seg_count_outs   cells= 36/ 36 holdout=  -0.205 OOF=  +4.890 bias=-0.004037 shift|mean/max|=0.00240/0.01963
+  seg_pbin         cells= 20/ 20 holdout=  -9.169 OOF=  +5.804 bias=-0.002692 shift|mean/max|=0.00296/0.00876 pbin=[0.3203,0.8013]
+  seg_count_pbin   cells=120/120 holdout=  -3.829 OOF= +17.661 bias=-0.003232 shift|mean/max|=0.00467/0.02312 pbin=[0.3203,0.8013]
+  arm S=2022 완료 :: 11.3분
+
+============================================================================================================
+[arm S=2024] season < 2024 train -> season == 2024 validation
+============================================================================================================
+  경고: T3 추가 집계 결측 수:
+tk_rel_speed_std              4
+tk_spin_rate_std              4
+tk_rel_height_mean            2
+tk_rel_side_mean              2
+tk_induced_vert_break_mean    2
+tk_horz_break_mean            2
+tk_fastball_rel_speed_mean    6
+tk_breaking_rel_speed_mean    6
+tk_offspeed_rel_speed_mean    7
+dtype: int64
+  프레임 :: train=1,221,585 val=253,507 | baseline 피처 110개 | tk_lookup (55, 21)
+  v21 base fit :: LGB=174 trees, CB=476 trees; 10-fold OOF 시작
+    KFold 1/10 :: 80.6s
+    KFold 2/10 :: 79.2s
+    KFold 3/10 :: 91.9s
+    KFold 4/10 :: 91.2s
+    KFold 5/10 :: 84.2s
+    KFold 6/10 :: 85.2s
+    KFold 7/10 :: 83.2s
+    KFold 8/10 :: 82.0s
+    KFold 9/10 :: 82.4s
+    KFold 10/10 :: 81.1s
+  baseline(v21) 재현 PASS :: holdout=875.7053 (expected=875.71), OOF=2013.5627, bias=+0.005972
+  seg_count        cells= 12/ 12 holdout=  -1.663 OOF=  +0.648 bias=+0.005954 shift|mean/max|=0.00097/0.00391
+  seg_count_outs   cells= 36/ 36 holdout=  +2.063 OOF=  +2.970 bias=+0.005960 shift|mean/max|=0.00184/0.01719
+  seg_pbin         cells= 20/ 20 holdout=  -4.854 OOF=  +5.013 bias=+0.006416 shift|mean/max|=0.00276/0.00793 pbin=[0.2961,0.7972]
+  seg_count_pbin   cells=120/120 holdout=  -4.669 OOF= +10.987 bias=+0.006560 shift|mean/max|=0.00381/0.02265 pbin=[0.2961,0.7972]
+  arm S=2024 완료 :: 15.7분
+
+============================================================================================================
+segment recalibration: baseline 대비 score_raw 이득 / OOF 자기 자신 이득
+============================================================================================================
+                holdout_2022  oof_2022  gap_2022  cells_2022  bias_2022  holdout_2024  oof_2024  gap_2024  cells_2024  bias_2024  holdout_mean  oof_mean  gap_mean decision
+seg_count             +1.311    +1.490    +0.180          12     -0.004        -1.663    +0.648    +2.311          12     +0.006        -0.176    +1.069    +1.245   REJECT
+seg_count_outs        -0.205    +4.890    +5.096          36     -0.004        +2.063    +2.970    +0.907          36     +0.006        +0.929    +3.930    +3.001   REJECT
+seg_pbin              -9.169    +5.804   +14.973          20     -0.003        -4.854    +5.013    +9.867          20     +0.006        -7.011    +5.409   +12.420   REJECT
+seg_count_pbin        -3.829   +17.661   +21.491         120     -0.003        -4.669   +10.987   +15.656         120     +0.007        -4.249   +14.324   +18.574   REJECT
+
+해석: gap = OOF self-gain - holdout gain. 큰 양수 gap은 OOF 내 보정 과적합 신호다.
+
+채택 후보: 없음 — 전부 기각
+총 소요: 27.1분 | 결과 저장: docs/segment_calib_results.csv

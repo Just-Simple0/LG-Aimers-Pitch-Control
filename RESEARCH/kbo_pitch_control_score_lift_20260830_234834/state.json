@@ -1,0 +1,45 @@
+{
+  "session_id": "kbo_pitch_control_score_lift_20260830_234834",
+  "topic": "KBO 제구 성공확률 예측 대회 점수 995.78->1200 상승 축 조사",
+  "created_at": "2026-08-30T14:48:34.887647Z",
+  "status": "PHASE_2_PLANNING",
+  "current_phase": 2,
+  "requirements": {
+    "focus": [
+      "미시도 모델링 축",
+      "Brier 특화 기법",
+      "저신호 대용량 테이블 데이터"
+    ],
+    "output_format": "compact_actionable_report",
+    "audience": "technical",
+    "sources": {
+      "min_quality": "C"
+    },
+    "special_requirements": [
+      "대회 마감 D-3",
+      "각 축은 3일 내 구현 가능해야 함",
+      "대회 안티리키지 규칙 준수(test.csv 행간 집계 금지)",
+      "기본값으로 진행 — Phase1 질문 생략(주제가 이미 구체적)"
+    ]
+  },
+  "progress": {
+    "phase_1": "completed",
+    "phase_2": "pending",
+    "phase_3": "pending",
+    "phase_4": "pending",
+    "phase_5": "pending",
+    "phase_6": "pending",
+    "phase_7": "pending"
+  },
+  "sources_count": 0,
+  "errors": [],
+  "verification": {
+    "passed": true,
+    "signature": "e0e7084ed0aa58b2e481fcc4db0e5767231650a0a7d4209c92af3b198581576a",
+    "verified_count": 4,
+    "unresolved_count": 3,
+    "refuted_count": 0,
+    "checked_at": "2026-08-30T14:50:42.021202+00:00",
+    "checker": "validate_ledger.py"
+  }
+}
