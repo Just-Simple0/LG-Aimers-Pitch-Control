@@ -1,0 +1,200 @@
+==============================================================================================================
+v25 — asym features stacking (LGB 확장 / CatBoost v21 110피처 고정)
+holdout=[2022, 2024] | variants=['baseline', 'asym_S1', 'asym_T4b', 'asym_both'] | n_splits=10
+baseline v21 재현 기준: {2022: 2430.82, 2024: 875.71} (tol=0.05)
+baseline OOF 참고 기준: {2024: 2013.56}
+1단계 스크리닝 없음 / 각 변형 독립 실행 / argmax 선택 금지
+Trackman cutoff=season<S / 2025 Trackman 금지 / test.csv 내부 집계 금지
+==============================================================================================================
+train=(1475092, 48) | Trackman=(1793078, 13) | seasons=[np.int64(2019), np.int64(2020), np.int64(2021), np.int64(2022), np.int64(2023), np.int64(2024)]
+
+==============================================================================================================
+[공통 v21 프레임 S=2022] season < 2022 학습 -> season == 2022 검증
+==============================================================================================================
+  프레임 :: train=728,588 val=247,472 | baseline 피처 110개 | tk_lookup (36, 21)
+  T4b extra lookup :: cells=36/36 rows=836,115 all-missing-rows=0
+  asym extras :: S1=['sd2_pitcher_reverse_history_rate', 'sd2_pitcher_reverse_current_posterior', 'sd2_pitcher_reverse_current_history_gap'] | T4b=['tk_extension_std', 'tk_zone_speed_std', 'tk_speed_drop_mean']
+  [baseline @ S=2022] LGB features=110 CB features=110 extra=none
+    validation models :: lgb_it=134 cb_it=350 solo=2378.41/2420.01
+    KFold 1/10 :: LGB 110f / CB 110f :: 37.1s
+    KFold 2/10 :: LGB 110f / CB 110f :: 36.8s
+    KFold 3/10 :: LGB 110f / CB 110f :: 36.5s
+    KFold 4/10 :: LGB 110f / CB 110f :: 36.2s
+    KFold 5/10 :: LGB 110f / CB 110f :: 36.4s
+    KFold 6/10 :: LGB 110f / CB 110f :: 36.7s
+    KFold 7/10 :: LGB 110f / CB 110f :: 36.3s
+    KFold 8/10 :: LGB 110f / CB 110f :: 36.7s
+    KFold 9/10 :: LGB 110f / CB 110f :: 36.6s
+    KFold 10/10 :: LGB 110f / CB 110f :: 36.7s
+    baseline   110/110f solo=  2378.41/  2420.01 stacked=  2430.82 OOF=  1940.68 bias=-0.0040 coef=(+2.32964,+2.25817) intercept=-2.31393 elapsed=6.9분
+  baseline(v21) 재현 @S=2022: got=2430.8236 expected=2430.82 -> PASS
+  [asym_S1 @ S=2022] LGB features=113 CB features=110 extra=['sd2_pitcher_reverse_history_rate', 'sd2_pitcher_reverse_current_posterior', 'sd2_pitcher_reverse_current_history_gap']
+    validation models :: lgb_it=159 cb_it=350 solo=2411.67/2420.01
+    KFold 1/10 :: LGB 113f / CB 110f :: 38.0s
+    KFold 2/10 :: LGB 113f / CB 110f :: 38.8s
+    KFold 3/10 :: LGB 113f / CB 110f :: 37.5s
+    KFold 4/10 :: LGB 113f / CB 110f :: 37.3s
+    KFold 5/10 :: LGB 113f / CB 110f :: 37.3s
+    KFold 6/10 :: LGB 113f / CB 110f :: 37.5s
+    KFold 7/10 :: LGB 113f / CB 110f :: 37.3s
+    KFold 8/10 :: LGB 113f / CB 110f :: 37.4s
+    KFold 9/10 :: LGB 113f / CB 110f :: 37.3s
+    KFold 10/10 :: LGB 113f / CB 110f :: 37.3s
+    asym_S1    113/110f solo=  2411.67/  2420.01 stacked=  2447.36 OOF=  1960.16 bias=-0.0038 coef=(+2.36830,+2.19954) intercept=-2.30309 elapsed=7.1분
+  [asym_T4b @ S=2022] LGB features=113 CB features=110 extra=['tk_extension_std', 'tk_zone_speed_std', 'tk_speed_drop_mean']
+    validation models :: lgb_it=138 cb_it=350 solo=2400.46/2420.01
+    KFold 1/10 :: LGB 113f / CB 110f :: 37.5s
+    KFold 2/10 :: LGB 113f / CB 110f :: 38.2s
+    KFold 3/10 :: LGB 113f / CB 110f :: 37.1s
+    KFold 4/10 :: LGB 113f / CB 110f :: 37.3s
+    KFold 5/10 :: LGB 113f / CB 110f :: 36.8s
+    KFold 6/10 :: LGB 113f / CB 110f :: 37.2s
+    KFold 7/10 :: LGB 113f / CB 110f :: 36.6s
+    KFold 8/10 :: LGB 113f / CB 110f :: 36.9s
+    KFold 9/10 :: LGB 113f / CB 110f :: 36.8s
+    KFold 10/10 :: LGB 113f / CB 110f :: 36.8s
+    asym_T4b   113/110f solo=  2400.46/  2420.01 stacked=  2439.63 OOF=  1941.95 bias=-0.0039 coef=(+2.33323,+2.24928) intercept=-2.31109 elapsed=7.1분
+  [asym_both @ S=2022] LGB features=116 CB features=110 extra=['sd2_pitcher_reverse_history_rate', 'sd2_pitcher_reverse_current_posterior', 'sd2_pitcher_reverse_current_history_gap', 'tk_extension_std', 'tk_zone_speed_std', 'tk_speed_drop_mean']
+    validation models :: lgb_it=172 cb_it=350 solo=2410.62/2420.01
+    KFold 1/10 :: LGB 116f / CB 110f :: 39.3s
+    KFold 2/10 :: LGB 116f / CB 110f :: 47.1s
+    KFold 3/10 :: LGB 116f / CB 110f :: 48.4s
+    KFold 4/10 :: LGB 116f / CB 110f :: 46.5s
+    KFold 5/10 :: LGB 116f / CB 110f :: 48.4s
+    KFold 6/10 :: LGB 116f / CB 110f :: 39.6s
+    KFold 7/10 :: LGB 116f / CB 110f :: 37.6s
+    KFold 8/10 :: LGB 116f / CB 110f :: 37.9s
+    KFold 9/10 :: LGB 116f / CB 110f :: 37.8s
+    KFold 10/10 :: LGB 116f / CB 110f :: 38.4s
+    asym_both  116/110f solo=  2410.62/  2420.01 stacked=  2447.09 OOF=  1961.26 bias=-0.0033 coef=(+2.36440,+2.17229) intercept=-2.28628 elapsed=7.9분
+
+==============================================================================================================
+[공통 v21 프레임 S=2024] season < 2024 학습 -> season == 2024 검증
+==============================================================================================================
+  경고: T3 추가 집계 결측 수:
+tk_rel_speed_std              4
+tk_spin_rate_std              4
+tk_rel_height_mean            2
+tk_rel_side_mean              2
+tk_induced_vert_break_mean    2
+tk_horz_break_mean            2
+tk_fastball_rel_speed_mean    6
+tk_breaking_rel_speed_mean    6
+tk_offspeed_rel_speed_mean    7
+dtype: int64
+  프레임 :: train=1,221,585 val=253,507 | baseline 피처 110개 | tk_lookup (55, 21)
+  T4b extra lookup :: cells=36/36 rows=1,458,755 all-missing-rows=0
+  asym extras :: S1=['sd2_pitcher_reverse_history_rate', 'sd2_pitcher_reverse_current_posterior', 'sd2_pitcher_reverse_current_history_gap'] | T4b=['tk_extension_std', 'tk_zone_speed_std', 'tk_speed_drop_mean']
+  [baseline @ S=2024] LGB features=110 CB features=110 extra=none
+    validation models :: lgb_it=174 cb_it=476 solo=818.98/855.05
+    KFold 1/10 :: LGB 110f / CB 110f :: 81.2s
+    KFold 2/10 :: LGB 110f / CB 110f :: 80.8s
+    KFold 3/10 :: LGB 110f / CB 110f :: 79.9s
+    KFold 4/10 :: LGB 110f / CB 110f :: 79.3s
+    KFold 5/10 :: LGB 110f / CB 110f :: 79.7s
+    KFold 6/10 :: LGB 110f / CB 110f :: 79.6s
+    KFold 7/10 :: LGB 110f / CB 110f :: 79.3s
+    KFold 8/10 :: LGB 110f / CB 110f :: 80.1s
+    KFold 9/10 :: LGB 110f / CB 110f :: 80.0s
+    KFold 10/10 :: LGB 110f / CB 110f :: 80.2s
+    baseline   110/110f solo=   818.98/   855.05 stacked=   875.71 OOF=  2013.56 bias=+0.0060 coef=(+2.26184,+2.22972) intercept=-2.25656 elapsed=15.1분
+  baseline(v21) 재현 @S=2024: got=875.7053 expected=875.71 -> PASS
+  baseline OOF 참고 @S=2024: got=2013.5627 expected=2013.56 -> MATCH
+  [asym_S1 @ S=2024] LGB features=113 CB features=110 extra=['sd2_pitcher_reverse_history_rate', 'sd2_pitcher_reverse_current_posterior', 'sd2_pitcher_reverse_current_history_gap']
+    validation models :: lgb_it=175 cb_it=476 solo=801.34/855.05
+    KFold 1/10 :: LGB 113f / CB 110f :: 82.3s
+    KFold 2/10 :: LGB 113f / CB 110f :: 81.7s
+    KFold 3/10 :: LGB 113f / CB 110f :: 80.7s
+    KFold 4/10 :: LGB 113f / CB 110f :: 80.0s
+    KFold 5/10 :: LGB 113f / CB 110f :: 80.8s
+    KFold 6/10 :: LGB 113f / CB 110f :: 80.7s
+    KFold 7/10 :: LGB 113f / CB 110f :: 80.3s
+    KFold 8/10 :: LGB 113f / CB 110f :: 81.0s
+    KFold 9/10 :: LGB 113f / CB 110f :: 80.3s
+    KFold 10/10 :: LGB 113f / CB 110f :: 80.4s
+    asym_S1    113/110f solo=   801.34/   855.05 stacked=   874.26 OOF=  2022.40 bias=+0.0073 coef=(+2.28008,+2.21431) intercept=-2.25804 elapsed=15.2분
+  [asym_T4b @ S=2024] LGB features=113 CB features=110 extra=['tk_extension_std', 'tk_zone_speed_std', 'tk_speed_drop_mean']
+    validation models :: lgb_it=198 cb_it=476 solo=814.74/855.05
+    KFold 1/10 :: LGB 113f / CB 110f :: 83.9s
+    KFold 2/10 :: LGB 113f / CB 110f :: 81.5s
+    KFold 3/10 :: LGB 113f / CB 110f :: 81.3s
+    KFold 4/10 :: LGB 113f / CB 110f :: 80.1s
+    KFold 5/10 :: LGB 113f / CB 110f :: 80.6s
+    KFold 6/10 :: LGB 113f / CB 110f :: 84.1s
+    KFold 7/10 :: LGB 113f / CB 110f :: 80.4s
+    KFold 8/10 :: LGB 113f / CB 110f :: 80.6s
+    KFold 9/10 :: LGB 113f / CB 110f :: 80.6s
+    KFold 10/10 :: LGB 113f / CB 110f :: 80.7s
+    asym_T4b   113/110f solo=   814.74/   855.05 stacked=   873.34 OOF=  2021.86 bias=+0.0062 coef=(+2.28434,+2.20521) intercept=-2.25523 elapsed=15.3분
+  [asym_both @ S=2024] LGB features=116 CB features=110 extra=['sd2_pitcher_reverse_history_rate', 'sd2_pitcher_reverse_current_posterior', 'sd2_pitcher_reverse_current_history_gap', 'tk_extension_std', 'tk_zone_speed_std', 'tk_speed_drop_mean']
+    validation models :: lgb_it=171 cb_it=476 solo=801.80/855.05
+    KFold 1/10 :: LGB 116f / CB 110f :: 82.3s
+    KFold 2/10 :: LGB 116f / CB 110f :: 80.0s
+    KFold 3/10 :: LGB 116f / CB 110f :: 80.6s
+    KFold 4/10 :: LGB 116f / CB 110f :: 80.2s
+    KFold 5/10 :: LGB 116f / CB 110f :: 80.7s
+    KFold 6/10 :: LGB 116f / CB 110f :: 80.8s
+    KFold 7/10 :: LGB 116f / CB 110f :: 80.2s
+    KFold 8/10 :: LGB 116f / CB 110f :: 80.5s
+    KFold 9/10 :: LGB 116f / CB 110f :: 81.0s
+    KFold 10/10 :: LGB 116f / CB 110f :: 80.4s
+    asym_both  116/110f solo=   801.80/   855.05 stacked=   874.56 OOF=  2019.05 bias=+0.0070 coef=(+2.27183,+2.22568) intercept=-2.25973 elapsed=15.2분
+
+==============================================================================================================
+v25 최종 요약 — 비대칭 피처셋 10-fold OOF 스태킹
+==============================================================================================================
+
+stacked score_raw
+holdout_season      2022      2024
+variant                           
+asym_S1          2447.36    874.26
+asym_T4b         2439.63    873.34
+asym_both        2447.09    874.56
+baseline         2430.82    875.71
+
+baseline 대비 stacked diff
+holdout_season      2022      2024
+variant                           
+asym_S1           +16.53     -1.44
+asym_T4b           +8.80     -2.36
+asym_both         +16.27     -1.15
+baseline           +0.00     +0.00
+
+2-arm 상세 (LGB solo / CB solo / stacked / OOF)
+  variant  holdout_season  lgb_features  cb_features   lgb_solo    cb_solo    stacked  stacked_diff_vs_baseline        oof    bias  coef_lgb  coef_cb  intercept  verdict
+  asym_S1            2022           113          110 +2411.6695 +2420.0051 +2447.3577                  +16.5341 +1960.1619 -0.0038   +2.3683  +2.1995    -2.3031   REJECT
+  asym_S1            2024           113          110  +801.3370  +855.0497  +874.2643                   -1.4410 +2022.4033 +0.0073   +2.2801  +2.2143    -2.2580   REJECT
+ asym_T4b            2022           113          110 +2400.4581 +2420.0051 +2439.6253                   +8.8016 +1941.9499 -0.0039   +2.3332  +2.2493    -2.3111   REJECT
+ asym_T4b            2024           113          110  +814.7402  +855.0497  +873.3435                   -2.3618 +2021.8635 +0.0062   +2.2843  +2.2052    -2.2552   REJECT
+asym_both            2022           116          110 +2410.6234 +2420.0051 +2447.0912                  +16.2676 +1961.2575 -0.0033   +2.3644  +2.1723    -2.2863   REJECT
+asym_both            2024           116          110  +801.8008  +855.0497  +874.5553                   -1.1500 +2019.0516 +0.0070   +2.2718  +2.2257    -2.2597   REJECT
+ baseline            2022           110          110 +2378.4058 +2420.0051 +2430.8236                   +0.0000 +1940.6767 -0.0040   +2.3296  +2.2582    -2.3139 BASELINE
+ baseline            2024           110          110  +818.9761  +855.0497  +875.7053                   +0.0000 +2013.5627 +0.0060   +2.2618  +2.2297    -2.2566 BASELINE
+
+OOF 게이트
+holdout_season      2022      2024
+variant                           
+asym_S1          1960.16   2022.40
+asym_T4b         1941.95   2021.86
+asym_both        1961.26   2019.05
+baseline         1940.68   2013.56
+
+메타러너 계수 (baseline 대비 delta)
+  asym_S1    S=2022: coef=(+2.368301, +2.199538) delta=(+0.038659, -0.058634, +0.010840)
+  asym_S1    S=2024: coef=(+2.280078, +2.214310) delta=(+0.018238, -0.015410, -0.001485)
+  asym_T4b   S=2022: coef=(+2.333230, +2.249282) delta=(+0.003589, -0.008890, +0.002846)
+  asym_T4b   S=2024: coef=(+2.284341, +2.205209) delta=(+0.022502, -0.024512, +0.001332)
+  asym_both  S=2022: coef=(+2.364397, +2.172288) delta=(+0.034756, -0.085884, +0.027658)
+  asym_both  S=2024: coef=(+2.271829, +2.225684) delta=(+0.009990, -0.004036, -0.003170)
+  baseline   S=2022: coef=(+2.329641, +2.258172) intercept=-2.313934
+  baseline   S=2024: coef=(+2.261840, +2.229721) intercept=-2.256560
+
+독립 최종 판정: 2022/2024 stacked diff 모두 > 0 AND 평균 diff >= +1.0
+  baseline   BASELINE  stacked_diff_mean=+0.00
+  asym_S1    REJECT    stacked_diff_mean=+7.55
+  asym_T4b   REJECT    stacked_diff_mean=+3.22
+  asym_both  REJECT    stacked_diff_mean=+7.56
+
+총 소요: 89.9분
+결과 저장: docs/asym_features_results.csv
+==============================================================================================================

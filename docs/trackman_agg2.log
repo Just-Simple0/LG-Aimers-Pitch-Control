@@ -1,0 +1,120 @@
+====================================================================================================
+T4: trackman lookup 집계 2차 확장 — v21(T3, 18개 집계) 위에서 검증
+holdout=[2022, 2024] | screen variants=['baseline', 'T4a_group_movement', 'T4b_variance_drop', 'T4c_quantiles'] | n_splits=10
+baseline = trackman_expand_diagnostic.make_t3_lookup() (v21, 집계 18개)
+T4a 추가 집계: ['tk_fastball_horz_break_mean', 'tk_fastball_induced_vert_break_mean', 'tk_breaking_horz_break_mean', 'tk_breaking_induced_vert_break_mean', 'tk_offspeed_horz_break_mean', 'tk_offspeed_induced_vert_break_mean']
+T4b 추가 집계: ['tk_extension_std', 'tk_zone_speed_std', 'tk_speed_drop_mean']
+T4c 추가 집계: ['tk_rel_speed_q25', 'tk_rel_speed_q75', 'tk_spin_rate_q25', 'tk_spin_rate_q75']
+baseline 재현 기준(2단계 스태킹): {2022: 2430.82, 2024: 875.71} (tol=0.05)
+2023은 베이스 모델 붕괴로 제외 / 2025 Trackman 미사용 / 모든 lookup은 season<S
+====================================================================================================
+train=(1475092, 48) | Trackman=(1793078, 14) | Trackman seasons=[np.int64(2019), np.int64(2020), np.int64(2021), np.int64(2022), np.int64(2023), np.int64(2024)]
+
+====================================================================================================
+[1단계 S=2022] season < 2022 학습 -> season == 2022 검증
+====================================================================================================
+  공통 시즌 프레임 준비 :: S=2022 train=728,588 val=247,472 global_mean=0.543142 decomp=0.2s
+    baseline             lookup=36/36셀 평균=23225.4행/셀 features=110(+0) fallback=0행
+  [스크리닝] baseline :: base model 단독, S=2022
+    baseline             lgb_it= 134 cb_it= 350 solo=  2378.41/  2420.01 elapsed=48s
+    T4a_group_movement   lookup=36/36셀 평균=23225.4행/셀 features=116(+6) fallback=0행
+  [스크리닝] T4a_group_movement :: base model 단독, S=2022
+    T4a_group_movement   lgb_it= 144 cb_it= 382 solo=  2384.24/  2405.47 elapsed=55s
+    T4b_variance_drop    lookup=36/36셀 평균=23225.4행/셀 features=113(+3) fallback=0행
+  [스크리닝] T4b_variance_drop :: base model 단독, S=2022
+    T4b_variance_drop    lgb_it= 143 cb_it= 300 solo=  2403.11/  2420.46 elapsed=45s
+    T4c_quantiles        lookup=36/36셀 평균=23225.4행/셀 features=114(+4) fallback=0행
+  [스크리닝] T4c_quantiles :: base model 단독, S=2022
+    T4c_quantiles        lgb_it= 192 cb_it= 254 solo=  2389.28/  2413.27 elapsed=41s
+
+====================================================================================================
+[1단계 S=2024] season < 2024 학습 -> season == 2024 검증
+====================================================================================================
+  공통 시즌 프레임 준비 :: S=2024 train=1,221,585 val=253,507 global_mean=0.531582 decomp=0.3s
+    baseline             lookup=36/36셀 평균=40521.0행/셀 features=110(+0) fallback=0행
+  [스크리닝] baseline :: base model 단독, S=2024
+    baseline             lgb_it= 174 cb_it= 476 solo=   818.98/   855.05 elapsed=100s
+    T4a_group_movement   lookup=36/36셀 평균=40521.0행/셀 features=116(+6) fallback=0행
+  [스크리닝] T4a_group_movement :: base model 단독, S=2024
+    T4a_group_movement   lgb_it= 191 cb_it= 316 solo=   798.95/   840.52 elapsed=75s
+    T4b_variance_drop    lookup=36/36셀 평균=40521.0행/셀 features=113(+3) fallback=0행
+  [스크리닝] T4b_variance_drop :: base model 단독, S=2024
+    T4b_variance_drop    lgb_it= 224 cb_it= 324 solo=   809.14/   824.65 elapsed=76s
+    T4c_quantiles        lookup=36/36셀 평균=40521.0행/셀 features=114(+4) fallback=0행
+  [스크리닝] T4c_quantiles :: base model 단독, S=2024
+    T4c_quantiles        lgb_it= 195 cb_it= 390 solo=   813.47/   837.58 elapsed=87s
+
+====================================================================================================
+1단계 스크리닝 — base model 단독 score_raw (kfold_oof/스태킹 없음)
+====================================================================================================
+           variant  LGB@2022  LGBdiff22  LGB@2024  LGBdiff24  CB@2022  CBdiff22  CB@2024  CBdiff24
+          baseline  +2378.41      +0.00   +818.98      +0.00 +2420.01     +0.00  +855.05     +0.00
+T4a_group_movement  +2384.24      +5.84   +798.95     -20.03 +2405.47    -14.54  +840.52    -14.53
+ T4b_variance_drop  +2403.11     +24.70   +809.14      -9.83 +2420.46     +0.45  +824.65    -30.40
+     T4c_quantiles  +2389.28     +10.87   +813.47      -5.51 +2413.27     -6.74  +837.58    -17.47
+
+스크리닝 composite = (LGB diff + CB diff) / 2; 두 arm 양수 AND 평균 >= +1.0 -> 2단계 진출
+           variant  screen_diff_lgb_2022  screen_diff_lgb_2024  screen_diff_cb_2022  screen_diff_cb_2024  screen_diff_composite_2022  screen_diff_composite_2024  screen_diff_composite_mean screen_verdict
+          baseline                 +0.00                 +0.00                +0.00                +0.00                       +0.00                       +0.00                       +0.00       BASELINE
+T4a_group_movement                 +5.84                -20.03               -14.54               -14.53                       -4.35                      -17.28                      -10.81         REJECT
+ T4b_variance_drop                +24.70                 -9.83                +0.45               -30.40                      +12.58                      -20.12                       -3.77         REJECT
+     T4c_quantiles                +10.87                 -5.51                -6.74               -17.47                       +2.07                      -11.49                       -4.71         REJECT
+
+2단계 확인 대상(스크리닝 통과만): ['baseline']
+
+====================================================================================================
+[2단계 S=2022] season < 2022 학습 -> season == 2022 검증
+====================================================================================================
+  공통 시즌 프레임 준비 :: S=2022 train=728,588 val=247,472 global_mean=0.543142 decomp=0.2s
+    baseline             lookup=36/36셀 평균=23225.4행/셀 features=110(+0) fallback=0행
+  [확인] baseline :: KFold(10) OOF + LogisticRegression, S=2022
+    KFold 1/10 :: 44.3s
+    KFold 2/10 :: 39.3s
+    KFold 3/10 :: 36.0s
+    KFold 4/10 :: 35.6s
+    KFold 5/10 :: 35.8s
+    KFold 6/10 :: 36.0s
+    KFold 7/10 :: 35.5s
+    KFold 8/10 :: 36.0s
+    KFold 9/10 :: 35.9s
+    KFold 10/10 :: 35.9s
+    baseline             lgb_it= 134 cb_it= 350 solo=  2378.41/  2420.01 stacked=  2430.82 OOF=  1940.68 bias=-0.0040 coef=[2.32964112 2.25817197] intercept=-2.3139 elapsed=6.2분
+  baseline(T3) 재현 확인 @ S=2022: got=2430.8236 expected=2430.82 -> PASS
+
+====================================================================================================
+[2단계 S=2024] season < 2024 학습 -> season == 2024 검증
+====================================================================================================
+  공통 시즌 프레임 준비 :: S=2024 train=1,221,585 val=253,507 global_mean=0.531582 decomp=0.4s
+    baseline             lookup=36/36셀 평균=40521.0행/셀 features=110(+0) fallback=0행
+  [확인] baseline :: KFold(10) OOF + LogisticRegression, S=2024
+    KFold 1/10 :: 79.2s
+    KFold 2/10 :: 77.6s
+    KFold 3/10 :: 78.1s
+    KFold 4/10 :: 77.1s
+    KFold 5/10 :: 78.0s
+    KFold 6/10 :: 78.4s
+    KFold 7/10 :: 81.0s
+    KFold 8/10 :: 81.9s
+    KFold 9/10 :: 81.3s
+    KFold 10/10 :: 81.3s
+    baseline             lgb_it= 174 cb_it= 476 solo=   818.98/   855.05 stacked=   875.71 OOF=  2013.56 bias=+0.0060 coef=[2.26183978 2.22972055] intercept=-2.2566 elapsed=13.3분
+  baseline(T3) 재현 확인 @ S=2024: got=875.7053 expected=875.71 -> PASS
+
+====================================================================================================
+2단계 확인 — 10-fold OOF + LogisticRegression stacked score_raw
+====================================================================================================
+holdout_season     2022    2024  diff_2022  diff_2024  diff_mean
+variant                                                         
+baseline       +2430.82 +875.71      +0.00      +0.00      +0.00
+
+최종 게이트: 두 arm 모두 양수 AND 두 arm 평균 diff >= +1.0 (argmax 선택 금지, 각 변형 독립 판정)
+ variant  confirm_score_2022  confirm_score_2024  confirm_diff_2022  confirm_diff_2024  confirm_diff_mean  beats_reference_both final_verdict
+baseline            +2430.82             +875.71              +0.00              +0.00              +0.00                   NaN      BASELINE
+
+2단계 CANDIDATE 0개 — T4d_combo 결합은 평가하지 않는다(2개 미만).
+
+결과 저장: docs/trackman_agg2_results.csv
+baseline 재현: PASS
+총 소요: 28.3분
+====================================================================================================
+최종 게이트 통과 후보 없음 — T4a/T4b/T4c 전부 기각.

@@ -1,0 +1,56 @@
+[
+  {
+    "claim_id": "clm_003",
+    "text": "의사라벨링(pseudo-labeling)은 상위 솔루션의 표준 기법 중 하나다",
+    "risk": "normal",
+    "claim_type": "descriptive",
+    "source_ids": [
+      "src_001"
+    ],
+    "counter_search": "",
+    "counter_refuted": false,
+    "conflicting": false,
+    "primary_source": false,
+    "valid_at": "2025",
+    "status": "unresolved",
+    "status_reason": "독립 출처(도메인) 1개 < 2"
+  },
+  {
+    "claim_id": "clm_004",
+    "text": "본 대회 리더보드 1위 1319.90, 10위 1192.53, 100위 1139.12이며 참가 2386명·마감 D-3이다",
+    "risk": "high",
+    "claim_type": "numeric",
+    "source_ids": [
+      "src_002"
+    ],
+    "counter_search": "리더보드 페이지를 두 번 서로 다른 프롬프트로 조회해 상위10·20/30/50/70/100 구간 값이 일관됨을 확인. 대회 공식 페이지가 1차 소스이며 반박 소스 없음.",
+    "counter_refuted": false,
+    "conflicting": false,
+    "primary_source": true,
+    "valid_at": "2026-08-30",
+    "status": "unresolved",
+    "status_reason": "독립 출처(도메인) 1개 < 2"
+  },
+  {
+    "claim_id": "clm_007",
+    "text": "LGB·CB를 각각 5시드 평균하면 스태킹 후 약 +8.1점의 이득이 기대된다",
+    "risk": "normal",
+    "claim_type": "executable",
+    "source_ids": [
+      "src_004"
+    ],
+    "counter_search": "",
+    "counter_refuted": false,
+    "conflicting": false,
+    "primary_source": true,
+    "valid_at": "2026-08-30",
+    "execution_proof": {
+      "script": "/tmp/seed_var.py, /tmp/seed_cb.py + 메타러너 계수 기반 델타법 환산",
+      "output": "sigma^2_LGB=3.357e-5, sigma^2_CB=4.962e-5, 계수 a=2.262/b=2.230, K=400309 -> M=5에서 +8.11점",
+      "env": "2024 홀드아웃",
+      "verdict": "partial"
+    },
+    "status": "unresolved",
+    "status_reason": "실행 검증 부분 확인 (partial) — 본문 단정 금지"
+  }
+]

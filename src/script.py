@@ -258,15 +258,18 @@ def main():
     # ---- 모델 아티팩트 로드 (LightGBM + CatBoost + 로지스틱 회귀 메타러너(스태킹) + 피처 목록 + global_mean + tk_lookup + season_encoder) ----
     print("Load model...")
     artifact = joblib.load(MODEL_PATH)
-    lgbm_model = artifact["lgbm_model"]
-    cb_model = artifact["catboost_model"]
+    # v28: 시드 평균화 — 여러 시드로 학습한 최종 모델이 있으면 예측을 평균한다.
+    # 없으면(v21 이전 아티팩트) 단일 모델로 되돌아간다.
+    lgbm_models = artifact.get("lgbm_models") or [artifact["lgbm_model"]]
+    cb_models = artifact.get("catboost_models") or [artifact["catboost_model"]]
     stack_model = artifact["stack_model"]
     cat_cols = artifact["cat_cols"]
     all_features = artifact["all_features"]
     global_mean = artifact["global_mean"]
     tk_lookup = artifact["tk_lookup"]
     season_encoder = SeasonDecompositionEncoder.from_dict(artifact["season_encoder_data"])
-    print(f" OK. n_features={len(all_features)}")
+    print(f" OK. n_features={len(all_features)} "
+          f"| lgb x{len(lgbm_models)}, cb x{len(cb_models)} (시드 평균)")
 
     # ---- 테스트 데이터 로드 ----
     print("Load test data...")
@@ -298,8 +301,9 @@ def main():
     # 한 번 더 씌운 경우보다 더 좋게 나와(782.47 vs 770.21) 추가 보정 없이 그대로 쓴다.
     print("Inference model...")
     if len(X):
-        p_lgb = lgbm_model.predict_proba(X)[:, 1]
-        p_cb = cb_model.predict_proba(X_cb)[:, 1]
+        # v28: 시드별 예측을 평균해 분산항을 1/M로 줄인 뒤 메타러너에 넣는다.
+        p_lgb = np.mean([m.predict_proba(X)[:, 1] for m in lgbm_models], axis=0)
+        p_cb = np.mean([m.predict_proba(X_cb)[:, 1] for m in cb_models], axis=0)
         X_meta = np.column_stack([p_lgb, p_cb])
         preds = stack_model.predict_proba(X_meta)[:, 1]
     else:
