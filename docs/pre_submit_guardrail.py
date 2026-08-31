@@ -112,6 +112,11 @@ def build_features_for_stress_test(train, artifact, n_rows):
 
     X = inference_script.build_features(sample, global_mean, tk_lookup)
     X = pd.concat([X, season_encoder.transform(sample)], axis=1)
+    # v34: team_pscore lookup — 아티팩트에 있으면 적용한다(v31 이전 아티팩트 호환용 폴백).
+    if "team_pscore_encoder_data" in artifact:
+        X["team_pscore_posterior"] = inference_script.apply_team_pscore_lookup(
+            X, artifact["team_pscore_encoder_data"]
+        )
     X = X[all_features]
     for c in cat_cols:
         X[c] = X[c].astype("category")
@@ -119,8 +124,11 @@ def build_features_for_stress_test(train, artifact, n_rows):
     for c in cat_cols:
         X_cb[c] = X_cb[c].astype(str)
 
-    p_lgb = artifact["lgbm_model"].predict_proba(X)[:, 1]
-    p_cb = artifact["catboost_model"].predict_proba(X_cb)[:, 1]
+    # v28: 시드 평균화 — 여러 시드 모델이 있으면 평균, 없으면 단일 모델로 폴백.
+    lgbm_models = artifact.get("lgbm_models") or [artifact["lgbm_model"]]
+    cb_models = artifact.get("catboost_models") or [artifact["catboost_model"]]
+    p_lgb = np.mean([m.predict_proba(X)[:, 1] for m in lgbm_models], axis=0)
+    p_cb = np.mean([m.predict_proba(X_cb)[:, 1] for m in cb_models], axis=0)
     X_meta = np.column_stack([p_lgb, p_cb])
     preds = artifact["stack_model"].predict_proba(X_meta)[:, 1]
     return preds
