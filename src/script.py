@@ -7,7 +7,7 @@ import pandas as pd
 
 ID_COL = "row_id"
 TARGET_COL = "control_success"
-CAT_COLS = ["top_bottom", "game_type", "base_state"]
+CAT_COLS = ["top_bottom", "game_type", "base_state", "pitcher_team_id", "batter_team_id"]
 SEASON_ALPHA = 50.0
 ENTITY_SPECS = {
     "pitcher": ("pitcher_id", "asof_pitcher_n", "asof_pitcher_success_rate"),
@@ -253,6 +253,40 @@ def merge_predictions(sub, ids, preds):
     return sub
 
 
+def validate_submission(sub, test):
+    """제출 직전 fail-fast 검증. 하나라도 위반하면 AssertionError로 즉시 중단한다.
+
+    merge_predictions()가 예측 누락 row_id를 placeholder로 조용히 채우는
+    한이 있더라도, 이 검증이 그 결과를 최종적으로 걸러낸다 — 대회 제출
+    포맷 위반을 경고로 지나치지 않고 반드시 실패로 만든다.
+    """
+    test_ids = set(test[ID_COL])
+    sub_ids = sub[ID_COL]
+
+    if list(sub.columns) != [ID_COL, TARGET_COL]:
+        raise AssertionError(f"출력 컬럼이 [{ID_COL}, {TARGET_COL}] 정확히 2개가 아니다: {list(sub.columns)}")
+    if len(sub) != len(test):
+        raise AssertionError(f"제출 행 수 불일치: sub={len(sub)}, test={len(test)}")
+    if sub_ids.duplicated().any():
+        dups = sub_ids[sub_ids.duplicated()].tolist()[:5]
+        raise AssertionError(f"제출에 중복 row_id가 있다 (예시 {len(dups)}건): {dups}")
+    if set(sub_ids) != test_ids:
+        missing = test_ids - set(sub_ids)
+        extra = set(sub_ids) - test_ids
+        raise AssertionError(
+            f"row_id 집합이 test.csv와 다르다: test에만 있음={len(missing)}건, "
+            f"sub에만 있음={len(extra)}건"
+        )
+
+    preds = pd.to_numeric(sub[TARGET_COL], errors="coerce").to_numpy(dtype=float)
+    if np.isnan(preds).any():
+        raise AssertionError(f"예측에 NaN이 있다: {int(np.isnan(preds).sum())}건")
+    if not np.isfinite(preds).all():
+        raise AssertionError("예측에 inf가 있다")
+    if (preds < 0.0).any() or (preds > 1.0).any():
+        raise AssertionError(f"예측이 [0, 1] 범위를 벗어났다: min={preds.min():.6f}, max={preds.max():.6f}")
+
+
 def save_submission(path, sub):
     os.makedirs(os.path.dirname(path), exist_ok=True)
     sub.to_csv(path, index=False, encoding="utf-8")
@@ -334,6 +368,7 @@ def main():
     # ---- sample_submission 기반 결과 생성 ----
     print("Build submission...")
     sub = merge_predictions(sub, ids, preds)
+    validate_submission(sub, test)
     save_submission(OUT_PATH, sub)
     print(f"Saved: {OUT_PATH} (rows={len(sub)})")
 
