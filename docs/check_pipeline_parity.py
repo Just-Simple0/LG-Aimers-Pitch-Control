@@ -18,7 +18,10 @@
 검사 대상:
   - build_features
   - SeasonDecompositionEncoder (v14)
-  - ENTITY_SPECS / SEASON_ALPHA 상수
+  - apply_team_pscore_quantiles / apply_team_pscore_lookup (v34)
+  - validate_submission (제출 fail-fast 검증, script.py/inference.ipynb만 —
+    train.ipynb에는 없으므로 TARGETS가 아니라 별도 2-way 검사)
+  - ENTITY_SPECS / SEASON_ALPHA / CAT_COLS 상수
 
 사용법:
   .venv311/bin/python docs/check_pipeline_parity.py
@@ -41,8 +44,15 @@ SOURCES = {
 TARGETS = [
     ("build_features", ast.FunctionDef),
     ("SeasonDecompositionEncoder", ast.ClassDef),
+    ("apply_team_pscore_quantiles", ast.FunctionDef),
+    ("apply_team_pscore_lookup", ast.FunctionDef),
 ]
-CONST_TARGETS = ["ENTITY_SPECS", "SEASON_ALPHA"]
+CONST_TARGETS = ["ENTITY_SPECS", "SEASON_ALPHA", "CAT_COLS"]
+
+# script.py/inference.ipynb 둘 사이에서만 일치해야 하는 심볼(train.ipynb에는 없음).
+TWO_WAY_TARGETS = [
+    ("validate_submission", ast.FunctionDef, "script.py", "inference.ipynb"),
+]
 
 
 def read_source(path):
@@ -146,6 +156,22 @@ def main():
     print("\n[상수]")
     for name in CONST_TARGETS:
         compare(name, extract_assign, "상수")
+
+    print("\n[2-way 심볼] (train.ipynb에는 없는, script.py/inference.ipynb 전용)")
+    for name, kind, label_a, label_b in TWO_WAY_TARGETS:
+        node_a = extract(trees[label_a], name, kind)
+        node_b = extract(trees[label_b], name, kind)
+        if node_a is None:
+            failures.append(f"심볼 '{name}' 이 {label_a} 에 없음")
+            print(f"  ❌ {name:<28} {label_a}=없음")
+        elif node_b is None:
+            failures.append(f"심볼 '{name}' 이 {label_b} 에 없음")
+            print(f"  ❌ {name:<28} {label_b}=없음")
+        elif normalize(node_a) != normalize(node_b):
+            failures.append(f"심볼 '{name}' 이 {label_a} 와 {label_b} 사이에서 불일치")
+            print(f"  ❌ {name:<28} {label_a} != {label_b}")
+        else:
+            print(f"  ✅ {name:<28} {label_a} == {label_b}")
 
     print("\n" + "=" * 70)
     if failures:
