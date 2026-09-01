@@ -19,26 +19,50 @@ Score          = max(0, 100000 * (1 - BrierScore / baseline_brier))
 Brier score를 직접 최소화하는 지표이므로 순위(ranking)뿐 아니라 **확률 보정(calibration)**
 품질이 점수에 그대로 반영된다.
 
-## 현재 파이프라인 (main)
+## 현재 파이프라인 (main, v34 기준 — 실측 1029.2329884294)
 
-1. `test.csv` 헤더로 사용 가능한 피처 47개를 고정 (`train.csv`에만 있는 컬럼은 사용 불가)
-2. 같은 행 내부 값 또는 정적 lookup 테이블로 47개 파생 피처 생성 — 카운트/레버리지
-   상호작용(`li` 기반 3개 포함 — v8, 아래 참고), cold-start 스무딩된 asof 성공률,
-   매치업 차이, 구종 성향, 주기성 인코딩, `trackman_history.csv` 카운트 상황별 리그
-   lookup(아래 참고) 등 (`build_features()`, 학습 노트북과 `script.py`에 동일하게 존재)
-3. **LightGBM + CatBoost** 를 각각 학습
-4. **KFold(shuffle=True, 5-fold) out-of-fold** 예측(이미 만들어진 학습 피처
-   전체를 5개 fold로 무작위 분할해, 각 fold를 나머지 4개 fold로 학습한 모델로
-   예측)을 만든다. (이 OOF 메커니즘은 v4~v6에서는 시즌 단위 expanding-window였다가
-   v7에서 KFold로 되돌렸다 — 아래 "v7" 절 참고)
-5. **로지스틱 회귀 메타러너(스태킹)** 로 두 모델을 결합한다(v10부터, v5~v9의
+> 아래는 이 저장소의 **현재 상태**를 요약한다. 각 변경의 배경/실험 근거는
+> 이 파일 하단 "v3" 부터의 절과 [CLAUDE.md](CLAUDE.md)에 더 자세히 있다.
+> 상세 설계는 CLAUDE.md가 source of truth이고, 이 섹션은 그 요약이다.
+
+1. `test.csv` 헤더로 사용 가능한 피처를 고정하고, 여기에 `build_features()`가
+   만드는 행 독립 파생 피처(카운트/레버리지 상호작용 — `li` 기반 3개, v8),
+   `trackman_history.csv` 카운트 상황별 리그 lookup(v3, 집계 9→18개로 확장한
+   v21 포함), Season Decomposition(투수/타자 당해 시즌 폼 분해, v14, 16개),
+   팀×투수성공률 상호작용 lookup(`team_pscore_posterior`, v34)을 더해
+   **총 111개 피처**를 쓴다. `pitcher_team_id`/`batter_team_id`는 v31부터
+   범주형으로 선언한다.
+2. **LightGBM + CatBoost** 를 각각 5개 시드(42~46)로 학습하고 예측을 평균한다
+   (v28, 시드 평균화 — 분산항을 1/M로 줄인다).
+3. **KFold(shuffle=True, 10-fold) out-of-fold** 예측을 만든다(v15에서
+   5-fold → 10-fold로 변경). 이 메커니즘은 v4~v6에서는 시즌 단위
+   expanding-window였다가 v7에서 KFold로 되돌아갔다 — 아래 "v7" 절 참고.
+4. **로지스틱 회귀 메타러너(스태킹)** 로 두 모델을 결합한다(v10부터, v5~v9의
    "블렌드 가중치 + 보정 순서 격자탐색"을 대체) — 위 OOF의 `[lgb_oof, cb_oof]`를
    피처로 `LogisticRegression`을 학습하고, 그 raw `predict_proba` 출력을 그대로
    쓴다(추가 isotonic 보정 없음 — 아래 "v10" 절 참고).
-6. `model/ensemble.pkl` (LightGBM 모델 + CatBoost 모델 + 로지스틱 회귀 메타러너
-   `stack_model` + 피처 목록 + global_mean + trackman lookup 테이블)로 저장 →
+5. `model/ensemble.pkl` (LightGBM 5시드 + CatBoost 5시드 + 로지스틱 회귀
+   메타러너 `stack_model` + 피처 목록 + global_mean + trackman lookup +
+   Season Decomposition 인코더 + team_pscore lookup)로 저장 →
    `src/script.py` + `src/requirements.txt` 와 함께 제출용 zip으로 패키징
-   (`submissions/`)
+   (`submissions/`). 제출 직전 `validate_submission()`이 행수/ID집합/중복/
+   NaN/확률범위/컬럼구성을 fail-fast로 강제한다.
+6. `docs/check_pipeline_parity.py`가 `notebooks/train.ipynb`,
+   `notebooks/inference.ipynb`, `src/script.py` 세 곳에 문자 그대로
+   존재해야 하는 함수/상수(`build_features`, `SeasonDecompositionEncoder`,
+   `apply_team_pscore_*`, `CAT_COLS` 등)의 AST 동일성을 자동 검사한다 —
+   제출 전 필수 게이트.
+
+v35 이후(이 파일 커밋 시점 기준 v49까지) 시도한 신규 피처/구조 변경은
+모두 재검증 결과 REJECT였다 — `main`은 v34에서 변경되지 않았다. 상세 근거와
+스크립트는 `experiment/v42-v44-missed-axes` 브랜치의
+`RESEARCH/missed_axes_slope_and_process_20260831/01_findings.md`에 있다
+(main에는 머지하지 않는다 — 이 저장소의 관례대로 기각 라운드는 해당
+브랜치 자체가 감사용 기록이다). 특히 LGB의 `colsample_bytree=0.8`이 피처
+개수 변화만으로도 순수 노이즈와 구분 안 되는 점수 변동(2022 arm 기준
+±50~66점)을 낸다는 방법론적 함정을 발견했다 — 앞으로 단일 피처를
+비대칭 구조로 비교할 때는 반드시 동일 컬럼 수의 순수 노이즈 대조군을
+같이 돌려야 한다.
 
 `trackman_history.csv`의 `pitcher_trackman_id`/`batter_trackman_id`는
 `train.csv`/`test.csv`의 `pitcher_id`/`batter_id`와 겹치는 값이 0건이고(직접 확인),
