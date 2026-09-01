@@ -4,19 +4,24 @@
   "dacon_score": 1029.2329884294,
   "dacon_score_note": "v31(1025.1258205036) 대비 +4.10, 이 프로젝트 역대 최고 (2026-08-31 실측)",
   "git": {
-    "commit": "6a431eeb3740617ad0d3d6b7087c8c18d4351f53",
+    "commit": "27adf35e5f98f5dd4e04398a65a4944d47d0a0c7",
     "branch": "main",
     "tag": "v34-final",
-    "note": "main은 이 태그 이후 변경되지 않음 (v35~v49, 18라운드 이상 재검증 전부 REJECT)"
+    "note": "모델(v34-final 태그, 6a431ee)은 이 시점 이후 변경 없음. 이 커밋은 PR #19(제출 fail-fast 검증 + parity checker 확장)만 추가 반영 — model/ensemble.pkl 바이트 단위 불변, script.py만 안전장치 추가로 변경. 예측 결과는 이전과 바이트 단위 동일함을 스모크 테스트로 확인(2026-09-01)."
   },
   "sha256": {
-    "zip": "56a8b2cb7b8624ae5200a187a0e317509f7ed50a1ab78b9368707969e2cc8004",
+    "zip": "ea69b9fece4ed9bc758bb71591bfcd7215c15d70723d6ee8c3484ca041ed186d",
     "model/ensemble.pkl": "f777f781171cc0497e275a71266ba0ab1e4b03f28fa06290d3b3db141e39ba34",
-    "script.py": "4ec606589e7a7a6bad8b11e32b19c848a1e8f6180eb853cbe4a3522f6bb33cdb",
+    "script.py": "1d9f9404fe84e52f5428644202954b003d4be2914bdb5b4e8b0c097beac6a981",
     "requirements.txt": "318c083fb0f3c3905a6347f222632769e20a72755c14989998b3c86c8121f4cb"
   },
+  "sha256_prev": {
+    "note": "PR #19 이전(validate_submission 추가 전) zip/script.py 해시 — 참고용, model/ensemble.pkl은 동일",
+    "zip": "56a8b2cb7b8624ae5200a187a0e317509f7ed50a1ab78b9368707969e2cc8004",
+    "script.py": "4ec606589e7a7a6bad8b11e32b19c848a1e8f6180eb853cbe4a3522f6bb33cdb"
+  },
   "verification": {
-    "method": "unzip 후 model/ensemble.pkl, script.py, requirements.txt 각각 shasum -a 256 으로 계산해 이 값들과 대조. src/script.py, src/requirements.txt 워킹트리 파일과도 바이트 단위 일치 확인 완료(2026-09-01).",
+    "method": "unzip 후 model/ensemble.pkl, script.py, requirements.txt 각각 shasum -a 256 으로 계산해 이 값들과 대조. src/script.py, src/requirements.txt 워킹트리 파일과도 바이트 단위 일치 확인 완료(2026-09-01). script.py 갱신 전/후 5행 스모크 테스트 예측이 바이트 단위 동일함을 diff로 확인.",
     "artifact_schema": [
       "lgbm_model", "catboost_model", "lgbm_models", "catboost_models",
       "final_seeds", "stack_model", "cat_cols", "all_features",
