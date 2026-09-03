@@ -19,39 +19,86 @@ Score          = max(0, 100000 * (1 - BrierScore / baseline_brier))
 Brier score를 직접 최소화하는 지표이므로 순위(ranking)뿐 아니라 **확률 보정(calibration)**
 품질이 점수에 그대로 반영된다.
 
-## 현재 파이프라인 (main, v34 기준 — 실측 1029.2329884294)
+## 현재 모델 (main, v34 기준 — 실측 1029.2329884294)
 
-> 아래는 이 저장소의 **현재 상태**를 요약한다. 각 변경의 배경/실험 근거는
-> 이 파일 하단 "v3" 부터의 절과 [CLAUDE.md](CLAUDE.md)에 더 자세히 있다.
-> 상세 설계는 CLAUDE.md가 source of truth이고, 이 섹션은 그 요약이다.
+> 이 절은 이 저장소가 **지금 이 순간 실제로 동작하는 구조**만 요약한다. 각
+> 결정의 배경/기각된 대안/실험 수치는 이 파일 하단 "프로젝트가 여기까지 온
+> 과정"과 "v4"~"v21" 절, [CLAUDE.md](CLAUDE.md)(source of truth)에 자세히 있다.
 
-1. `test.csv` 헤더로 사용 가능한 피처를 고정하고, 여기에 `build_features()`가
-   만드는 행 독립 파생 피처(카운트/레버리지 상호작용 — `li` 기반 3개, v8),
-   `trackman_history.csv` 카운트 상황별 리그 lookup(v3, 집계 9→18개로 확장한
-   v21 포함), Season Decomposition(투수/타자 당해 시즌 폼 분해, v14, 16개),
-   팀×투수성공률 상호작용 lookup(`team_pscore_posterior`, v34)을 더해
-   **총 111개 피처**를 쓴다. `pitcher_team_id`/`batter_team_id`는 v31부터
-   범주형으로 선언한다.
-2. **LightGBM + CatBoost** 를 각각 5개 시드(42~46)로 학습하고 예측을 평균한다
-   (v28, 시드 평균화 — 분산항을 1/M로 줄인다).
-3. **KFold(shuffle=True, 10-fold) out-of-fold** 예측을 만든다(v15에서
-   5-fold → 10-fold로 변경). 이 메커니즘은 v4~v6에서는 시즌 단위
-   expanding-window였다가 v7에서 KFold로 되돌아갔다 — 아래 "v7" 절 참고.
-4. **로지스틱 회귀 메타러너(스태킹)** 로 두 모델을 결합한다(v10부터, v5~v9의
-   "블렌드 가중치 + 보정 순서 격자탐색"을 대체) — 위 OOF의 `[lgb_oof, cb_oof]`를
-   피처로 `LogisticRegression`을 학습하고, 그 raw `predict_proba` 출력을 그대로
-   쓴다(추가 isotonic 보정 없음 — 아래 "v10" 절 참고).
-5. `model/ensemble.pkl` (LightGBM 5시드 + CatBoost 5시드 + 로지스틱 회귀
-   메타러너 `stack_model` + 피처 목록 + global_mean + trackman lookup +
-   Season Decomposition 인코더 + team_pscore lookup)로 저장 →
-   `src/script.py` + `src/requirements.txt` 와 함께 제출용 zip으로 패키징
-   (`submissions/`). 제출 직전 `validate_submission()`이 행수/ID집합/중복/
-   NaN/확률범위/컬럼구성을 fail-fast로 강제한다.
-6. `docs/check_pipeline_parity.py`가 `notebooks/train.ipynb`,
-   `notebooks/inference.ipynb`, `src/script.py` 세 곳에 문자 그대로
-   존재해야 하는 함수/상수(`build_features`, `SeasonDecompositionEncoder`,
-   `apply_team_pscore_*`, `CAT_COLS` 등)의 AST 동일성을 자동 검사한다 —
-   제출 전 필수 게이트.
+**LightGBM + CatBoost 앙상블을 로지스틱 회귀 메타러너로 스태킹**하는 2단계
+구조다.
+
+### 피처 구성 (총 111개)
+
+| 그룹 | 개수 | 도입 버전 | 비고 |
+|---|---:|---|---|
+| `test.csv` 원본 컬럼(`FEATURES`) | 헤더 기준 고정 | baseline | 투구 전 확인 가능한 원본 값만 |
+| 카운트/레버리지 상호작용 등 파생 (`build_features()`) | 38 | v1~v8 누적 | `li`(leverage index) 기반 3개(v8) 포함 |
+| Trackman 카운트-상황 리그 lookup | 12→21 (v21에서 확장) | v3, v21 | 선수/팀 ID가 아닌 **카운트 상태**로만 매칭(안티리키지) |
+| Season Decomposition (당해 시즌 폼 분해) | 16 | v14 (자매 프로젝트 이식) | 커리어 누적치 − 과거 시즌 동결값 |
+| 팀×투수성공률 상호작용 lookup (`team_pscore_posterior`) | 1 | v34 (현재 최고) | `(batter_team_id, pitcher_success_rate_smooth 5분위)` |
+
+`pitcher_team_id`/`batter_team_id`는 v31부터 범주형으로 선언한다.
+
+### 추론 파이프라인 — 한 행의 확률이 나오기까지
+
+```mermaid
+flowchart TD
+    A["test.csv 1행"] --> B["build_features()\n카운트·레버리지·사이클릭 등 38개 파생"]
+    B --> C["Trackman count-state lookup 병합\n카운트 상태로만 매칭 +21"]
+    C --> D["SeasonDecompositionEncoder.transform()\n당해 시즌 폼 분해 +16"]
+    D --> E["team_pscore lookup 병합 +1"]
+    E --> F["최종 111 피처"]
+    F --> G["LightGBM x5 seed\npredict_proba 평균 -> p_lgb"]
+    F --> H["CatBoost x5 seed\npredict_proba 평균 -> p_cb"]
+    G --> I["[p_lgb, p_cb]"]
+    H --> I
+    I --> J["로지스틱 회귀 메타러너\nstack_model.predict_proba (추가 보정 없음)"]
+    J --> K["row_id 순서로 병합\noutput/submission.csv"]
+```
+
+1. `model/ensemble.pkl`을 로드한다 — LightGBM 5시드 + CatBoost 5시드 + 로지스틱
+   회귀 메타러너(`stack_model`) + 피처 목록 + `global_mean` + Trackman lookup +
+   Season Decomposition 인코더 + team_pscore lookup을 전부 포함한 단일
+   아티팩트다. (`trackman_history.csv`는 학습 시점에만 읽고 lookup 결과를
+   아티팩트에 구워 넣으므로, 추론은 이 파일이 없어도 된다.)
+2. `test.csv` + `sample_submission.csv`를 읽는다.
+3. `build_features()`로 행 독립 파생 피처 38개를 계산한다.
+4. 아티팩트에 저장된 Trackman lookup을 `(balls_before, strikes_before,
+   outs_before)` 키로 병합한다(`validate="many_to_one"`으로 중복 키 방지) — +21.
+5. 아티팩트에 저장된 `SeasonDecompositionEncoder`로 `.transform()` 한 번 — +16.
+6. `team_pscore` lookup을 병합 — +1. 학습 시점과 정확히 같은 111개 피처가 갖춰진다.
+7. LightGBM 5개 시드 모델과 CatBoost 5개 시드 모델 각각 `predict_proba`를 구해
+   시드 평균을 낸다(v28 — 분산항을 1/M로 줄인다).
+8. `[p_lgb, p_cb]` 2컬럼을 로지스틱 회귀 메타러너(`stack_model`)에 넣어
+   `predict_proba`를 최종 확률로 그대로 쓴다 — 추가 isotonic 보정은 없다(v10에서
+   raw 출력이 보정 후 출력보다 더 좋았던 실험 결과, 아래 "v10" 절 참고).
+9. `sample_submission`의 `row_id` 순서로 병합해 `output/submission.csv`를 쓴다
+   (매칭 안 되는 행은 placeholder 값 유지).
+
+### 제출 전 안전장치
+
+- `docs/check_pipeline_parity.py` — `notebooks/train.ipynb`,
+  `notebooks/inference.ipynb`, `src/script.py` 세 곳에 `build_features`,
+  `SeasonDecompositionEncoder`, `apply_team_pscore_*`, `CAT_COLS` 등이
+  **문자 그대로 동일하게** 존재하는지 AST 비교로 자동 검사한다 (피처
+  엔지니어링은 `Pipeline`으로 묶이지 않은 순수 Python 함수라, 노트북에서
+  바꾸고 `script.py` 반영을 빠뜨리면 추론이 조용히 학습과 어긋난다).
+- `validate_submission()` — 제출 zip을 만들기 직전 행수/ID 집합/중복/NaN/
+  확률범위(0~1)/컬럼 구성을 fail-fast로 강제한다.
+- `docs/pre_submit_guardrail.py` — 메타러너 계수 균형, 245,789행 예측 분포,
+  로컬 dual-gate(2022/2024 롤링 홀드아웃 + OOF) 3종을 실제 제출 전에 검사한다.
+
+`trackman_history.csv`의 `pitcher_trackman_id`/`batter_trackman_id`는
+`train.csv`/`test.csv`의 `pitcher_id`/`batter_id`와 겹치는 값이 0건이고(직접 확인),
+팀 코드(`pitcher_team`, 26종)도 `pitcher_team_id`(13종)와 신뢰성 있게 대응시킬 수
+없어 **선수/팀 단위로는 결합할 수 없다.** 대신 두 데이터셋에 공통으로 존재하는,
+투구 직전에 이미 알 수 있는 카운트 상황 키(`balls_before`, `strikes_before`,
+`outs_before`)로 리그 전체를 집계한 정적 lookup만 쓴다. lookup은 **검증용
+(`TK_LOOKUP_VAL`, 시즌 ≤ 2023)과 최종 제출용(`TK_LOOKUP_FULL`, 시즌 ≤ 2024)을
+분리**해서 만든다 — 처음에는 이 분리 없이 만들어 "2024 홀드아웃"에 2024년 자체
+Trackman 정보가 섞이는 리크를 PR #3 코드 리뷰에서 뒤늦게 발견했다(아래 "v3" 절
+참고). Season Decomposition(v14)도 동일한 season-split 원칙을 따른다.
 
 v35 이후(이 파일 커밋 시점 기준 v49까지) 시도한 신규 피처/구조 변경은
 모두 재검증 결과 REJECT였다 — `main`은 v34에서 변경되지 않았다. 상세 근거와
@@ -63,6 +110,50 @@ v35 이후(이 파일 커밋 시점 기준 v49까지) 시도한 신규 피처/�
 ±50~66점)을 낸다는 방법론적 함정을 발견했다 — 앞으로 단일 피처를
 비대칭 구조로 비교할 때는 반드시 동일 컬럼 수의 순수 노이즈 대조군을
 같이 돌려야 한다.
+
+## 프로젝트가 여기까지 온 과정
+
+가장 중요한 방법론적 교훈은 **로컬 검증 개선이 실제 Dacon 점수 개선을 보장하지
+않는다**는 것이었다 — 이 프로젝트 전체가 그 위에서 설계됐다. 아래는 큰 흐름만
+요약한 것이고, 각 버전의 상세 배경·수치·기각된 대안은 이어지는 "v4"~"v21" 절과
+맨 아래 "실험 이력" 표에 있다.
+
+1. **baseline → v2**: Dacon 제공 RandomForest 베이스라인(~454)을 LightGBM+CatBoost
+   블렌드 + isotonic 보정으로 교체 — 실측 **881**.
+2. **v3**: 선수/팀 ID가 전혀 겹치지 않는 `trackman_history.csv`를 카운트 상태
+   키로 안전하게 활용하는 방법을 찾음 — 실측 **882**. 이 과정에서 외부 코드
+   리뷰(GPT Pro)가 두 개의 실제 리크/버그(2024 정보가 섞인 lookup, CatBoost
+   off-by-one)를 잡아냈다.
+3. **v4~v7 — 방법론 사고와 복구**: 보정용 OOF를 "더 엄밀해 보이는" 시즌 단위
+   expanding-window로 바꿨더니 **로컬 점수는 계속 올랐지만 실제 제출 점수는
+   3연속 하락**(882→871→877→871)했다. A/B/C 실험으로 원인을 역추적해 원래
+   KFold(shuffle) 방식으로 되돌리자 실측이 회복됐다 — "로컬 개선 ≠ 실측 개선"을
+   뼈아프게 확인한 구간.
+4. **v8, v10**: `li`(leverage index) 상호작용 피처와, 격자탐색 블렌드를
+   대체하는 로지스틱 회귀 메타러너(스태킹)를 각각 도입 — 실측 **895 → 905**.
+5. **v14 — 가장 큰 도약**: 이 프로젝트의 v10 계보에서 포크되어 별도로 자율
+   실행되던 자매 프로젝트(`LG-Aimers-New`, 다른 에이전트가 주간 API 한도 동안
+   독립 실행)가 실측으로 확인한 Season Decomposition(당해 시즌 폼 분해) 피처를
+   이식 — 실측 **905 → 977**(+72). 로컬 dual-gate 신호(홀드아웃 +74.10 / OOF
+   +24.61)가 실측 개선폭과 거의 정확히 일치해, 이후 모든 후보를 같은
+   dual-gate로 선별하는 표준이 됐다.
+6. **v15, v21**: OOF fold 수 확장과 Trackman lookup 집계 확장에 더해, **단일
+   2024 홀드아웃 대신 2022/2023/2024 롤링 멀티시즌 홀드아웃**을 검증 표준으로
+   도입 — 이 라운드에서만 잘못된 채택을 5번 막았다. 실측 **977 → 996**.
+7. **v28, v31, v34 — 현재 최고**: 시드 평균화(분산 감소), 팀 ID를 범주형으로
+   올바르게 선언(22라운드 동안 놓쳤던 버그), 팀×투수성공률 상호작용 lookup을
+   차례로 추가 — 실측 **998 → 1025 → 1029.23**(현재).
+8. **v35~v49 — 축 소진**: 이후 시도한 20개 후보가 모두 재검증에서 기각됐다.
+   격차의 원인은 후처리가 아니라 feature 정보 자체의 한계로 판단, 문헌 검토로
+   6개 축을 닫았다.
+9. **저장소 통합 (2026-09-03)**: 같은 v10 계보에서 갈라져 독립 실행되던 자매
+   프로젝트 `LG-Aimers-New`(실측 976.51)와, 다른 feature 계보로 별도 진행된
+   `LG-Aimers-Phase2`(실측 925.54, Codex/Autoresearch 기반 구조적 축 탐색)를
+   조사한 결과 이 저장소가 최고 실측 점수를 유지하고 있음을 확인 — 두 프로젝트의
+   텍스트 연구 기록만 [`ARCHIVE/`](ARCHIVE)로 옮기고 이 저장소를
+   `LG-Aimers-Pitch-Control`로 통합·정리했다.
+
+## v3 — Trackman lookup 도입과 코드 리뷰로 잡은 두 개의 리크/버그
 
 `trackman_history.csv`의 `pitcher_trackman_id`/`batter_trackman_id`는
 `train.csv`/`test.csv`의 `pitcher_id`/`batter_id`와 겹치는 값이 0건이고(직접 확인),
@@ -452,9 +543,12 @@ v5에서 얻은 핵심 발견: **"저렴한 실험 인프라"를 한 번 잘 만
 ## 저장소 구조
 
 ```
+ARCHIVE/                           자매 프로젝트(LG-Aimers-New, LG-Aimers-Phase2) 텍스트 연구기록 (통합 후 참고용)
 data/                              대회 원본 데이터
 docs/
   data_description.md              데이터 컬럼별 설명, 안티리키지 규칙 원문
+  check_pipeline_parity.py         노트북/script.py 함수 AST 동일성 검사 (제출 전 게이트)
+  pre_submit_guardrail.py          메타러너 계수·예측 분포·dual-gate 제출 전 검사
 notebooks/
   train.ipynb                      학습 노트북 — model/ensemble.pkl 생성 (경로 기준: notebooks/, "../data" 등)
   inference.ipynb                  추론 노트북 — src/script.py의 원본 (경로 기준: notebooks/, "../data" 등)
